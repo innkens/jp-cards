@@ -29,3 +29,41 @@
   .tts-layout { grid-template-columns: minmax(0, 1fr); }
   .tts-player { bottom: auto; }
 }
+
+.listening-notes { margin-block: 2.5rem; }
+.listening-notes section + section { margin-top: 2rem; }
+.listening-notes-grid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .875rem;
+}
+.listening-notes section:first-child .listening-notes-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.listening-notes li {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+}
+.listening-notes li p { margin: .65rem 0 0; }
+.listening-notes-words { display: flex; flex-wrap: wrap; gap: .45rem; }
+.listening-notes-words button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding-block: .25rem;
+  background: var(--inset);
+  border-radius: .65rem;
+}
+.listening-notes-words svg { flex: none; color: var(--accent-text); }
+.speech-fullscreen .listening-notes { display: none; }
+@media (max-width: 760px) {
+  .listening-notes section:first-child .listening-notes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .listening-notes-grid,
+  .listening-notes section:first-child .listening-notes-grid { grid-template-columns: minmax(0, 1fr); }
+}

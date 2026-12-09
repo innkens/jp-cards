@@ -14,15 +14,15 @@ export function stopRecognition({discard=false,immediate=false}={}){
 const errors={
  'not-allowed':'Доступ к микрофону запрещён. Разрешите его в настройках сайта и попробуйте снова.',
  'service-not-allowed':'Доступ к микрофону запрещён. Разрешите его в настройках сайта и попробуйте снова.',
- 'network':'Распознавание недоступно: браузер не смог связаться с сервисом.',
+ 'network':'Сервис распознавания браузера недоступен. Откройте сайт в актуальном Chrome с японским языковым пакетом или введите текст вручную.',
  'audio-capture':'Микрофон не найден.',
  'no-speech':'Ничего не услышали. Попробуйте ещё раз ближе к микрофону.'
 };
-export function record({onState,onFinal,onInterim,onLevel,onError,onEnd}){
+export function record({onState,onFinal,onInterim,onLevel,onError,onEnd,preferLocal=false}){
   stopRecognition({discard:true,immediate:true});
   if(!globalThis.isSecureContext){onError('insecure','Для записи нужен HTTPS.');return false;}
   if(!Recognition){onError('unsupported','Браузер не поддерживает распознавание речи. Откройте в Chrome или Edge, либо введите текст вручную.');return false;}
-  const session={wanted:true,engine:null,onState,finals:0,emptyRestarts:0};
+  const session={wanted:true,engine:null,onState,local:false,finals:0,emptyRestarts:0};
   active=session;
   const valid=()=>active===session;
   session.dispose=(discard=false)=>{
@@ -42,6 +42,7 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd}){
     const engine=new Recognition(), committed=new Set();
     session.engine=engine;
     engine.lang='ja-JP';engine.continuous=true;engine.interimResults=true;engine.maxAlternatives=1;
+    if(session.local)engine.processLocally=true;
     engine.onstart=()=>{if(valid())onState('recording');};
     engine.onresult=event=>{
       if(!valid()||session.engine!==engine)return;
@@ -55,8 +56,11 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd}){
     };
     engine.onerror=event=>{
       if(!valid()||session.engine!==engine||event.error==='aborted')return;
-      const message=errors[event.error]??'Не удалось распознать речь.';
-      onError(event.error,message);
+      const localPackageError=session.local&&['language-not-supported','service-not-allowed'].includes(event.error);
+      const message=localPackageError
+        ?'Японский языковой пакет недоступен. Нажмите «Микрофон», чтобы повторить проверку, или введите текст вручную.'
+        :errors[event.error]??'Не удалось распознать речь.';
+      onError(localPackageError?'local-package':event.error,message);
       if(event.error!=='no-speech'){session.wanted=false;session.dispose();}
     };
     engine.onend=()=>{
@@ -71,24 +75,42 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd}){
     };
     try{engine.start();}catch{onError('start','Не удалось запустить микрофон.');session.dispose();}
   };
-  onState('recording');
-  if(onLevel&&globalThis.AudioContext&&navigator.mediaDevices?.getUserMedia){
-    const audio=new AudioContext();
-    session.audio=audio;audio.resume().catch(()=>{});
-    navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
-      if(!valid()){stream.getTracks().forEach(track=>track.stop());return;}
-      session.stream=stream;
-      const analyser=audio.createAnalyser();
-      analyser.fftSize=512;audio.createMediaStreamSource(stream).connect(analyser);
-      const samples=new Uint8Array(analyser.fftSize);
-      session.meter=setInterval(()=>{
-        analyser.getByteTimeDomainData(samples);
-        const rms=Math.sqrt(samples.reduce((sum,value)=>sum+((value-128)/128)**2,0)/samples.length);
-        onLevel(Math.min(1,rms*4));
-      },85);
-    }).catch(()=>{});
+  function begin(){
+    if(!valid())return;
+    onState('recording');
+    if(onLevel&&globalThis.AudioContext&&navigator.mediaDevices?.getUserMedia){
+      const audio=new AudioContext();
+      session.audio=audio;audio.resume().catch(()=>{});
+      navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+        if(!valid()){stream.getTracks().forEach(track=>track.stop());return;}
+        session.stream=stream;
+        const analyser=audio.createAnalyser();
+        analyser.fftSize=512;audio.createMediaStreamSource(stream).connect(analyser);
+        const samples=new Uint8Array(analyser.fftSize);
+        session.meter=setInterval(()=>{
+          analyser.getByteTimeDomainData(samples);
+          const rms=Math.sqrt(samples.reduce((sum,value)=>sum+((value-128)/128)**2,0)/samples.length);
+          onLevel(Math.min(1,rms*4));
+        },85);
+      }).catch(()=>{});
+    }
+    start();
   }
-  start();
+  if(preferLocal&&typeof Recognition.available==='function'){
+    const options={langs:['ja-JP'],processLocally:true};
+    onState('preparing');
+    void (async()=>{
+      try{
+        const state=await Recognition.available(options);
+        if(!valid())return;
+        session.local=state==='available';
+        if(['downloadable','downloading'].includes(state)&&typeof Recognition.install==='function'){
+          session.local=await Recognition.install(options);
+        }
+      }catch{}
+      begin();
+    })();
+  }else begin();
   return valid();
 }
 export const normalizeJapanese=text=>text.normalize('NFKC').replace(/[ァ-ヶ]/gu,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/[\p{P}\p{Z}\s]/gu,'');

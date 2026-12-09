@@ -1,4 +1,5 @@
 import {readLocal,writeLocal} from './speech/tts.mjs';
+import {keyboardText} from './keyboard-text.mjs';
 
 const key='jp-cards.keyboard.v1';
 export const kanaRows=[
@@ -40,7 +41,7 @@ export function setupKeyboard(app,{notify,send}) {
   }
   function mount(){
     app.innerHTML='<h1>Японская клавиатура</h1><section class="panel keyboard-panel">'
-      +'<label class="field">Японский текст<textarea id="keyboard-text" lang="ja" rows="4">'+escape(text)+'</textarea></label>'
+      +'<label class="field">'+keyboardText.text+'<textarea id="keyboard-text" lang="ja" rows="4">'+escape(text)+'</textarea></label>'
       +'<div class="row"><button data-keyboard-action="copy">Копировать</button><button class="primary" data-keyboard-action="speech">В текст в речь</button><button data-keyboard-action="clear">Очистить</button></div>'
       +'<div class="row section" role="group" aria-label="Азбука"><button data-keyboard-script="hiragana" aria-pressed="'+(script==='hiragana')+'">Хирагана</button><button data-keyboard-script="katakana" aria-pressed="'+(script==='katakana')+'">Катакана</button></div>'
       +'<div id="kana-keys" class="kana-grid" aria-label="Клавиши японской азбуки"></div>'
@@ -66,8 +67,8 @@ export function setupKeyboard(app,{notify,send}) {
       case 'clear':field().value='';updateText();break;
       case 'speech':if(text.trim())send(text);break;
       case 'copy':
-        try{await navigator.clipboard.writeText(text);notify('Текст скопирован');}
-        catch{field()?.select();notify('Нажмите Ctrl+C, чтобы скопировать выделенный текст.');}
+        try{await navigator.clipboard.writeText(text);notify(keyboardText.copied);}
+        catch{field()?.select();notify(keyboardText.copyFallback);}
         break;
     }
   });

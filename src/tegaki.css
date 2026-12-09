@@ -1,0 +1,17 @@
+.tegaki { max-width: 700px; }
+.tegaki canvas {
+  display: block;
+  width: min(400px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  outline: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+  color: var(--ink);
+  touch-action: none;
+  cursor: crosshair;
+}
+.tegaki-actions { margin-top: 1rem; }
+.tegaki-results { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .85rem; }
+.tegaki-results button { min-width: 2.75rem; font-size: 1.65rem; line-height: 1.25; }
+.tegaki-status:empty { display: none; }

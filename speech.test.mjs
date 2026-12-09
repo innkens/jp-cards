@@ -6,6 +6,7 @@ import {migrate} from './dist/core.mjs';
 import {annotate} from './dist/speech/furigana.mjs';
 import kuromoji from 'kuromoji';
 import {fileURLToPath} from 'node:url';
+import {recognizeTegaki} from './server/tegaki.mjs';
 
 const utterances=[];
 globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
@@ -110,6 +111,46 @@ test('denied permission and missing microphone end the recognition session',()=>
     assert.ok(errors[0][1]);
     assert.equal(stt.recognitionState(),'idle');
   }
+});
+test('dictation installs and uses the device Japanese pack',async()=>{
+  const Recognition=globalThis.SpeechRecognition;
+  const states=[];
+  Recognition.available=async options=>{
+    assert.deepEqual(options,{langs:['ja-JP'],processLocally:true});
+    return 'downloadable';
+  };
+  Recognition.install=async()=>true;
+  try{
+    stt.record({preferLocal:true,onState:state=>states.push(state),onFinal(){},onInterim(){},onError:assert.fail});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(engines.at(-1).processLocally,true);
+    assert.equal(engines.at(-1).lang,'ja-JP');
+    assert.deepEqual(states,['preparing','recording','recording']);
+  }finally{
+    delete Recognition.available;delete Recognition.install;stt.stopRecognition({immediate:true});
+  }
+});
+test('tegaki forwards the original strokes and returns five single Japanese signs in order',async()=>{
+  const strokes=[[[20,40,90],[100,101,100]],[[40,40],[20,80]]];
+  const request=data=>new Request('https://example.test/api/tegaki',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  let calls=0;
+  const upstream=async(url,options)=>{
+    calls++;
+    assert.equal(new URL(url).searchParams.get('itc'),'ja-t-i0-handwrit');
+    assert.deepEqual(JSON.parse(options.body),{options:'enable_pre_space',requests:[{
+      writing_guide:{writing_area_width:400,writing_area_height:400},ink:strokes,language:'ja'
+    }]});
+    return Response.json(['SUCCESS',[['id',['日','~','に','ニ','日本','','日','a','本','ー','大']]]]);
+  };
+  const response=await recognizeTegaki(request({width:400,height:400,strokes}),upstream);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),['日','に','ニ','本','ー']);
+  const empty=await recognizeTegaki(request({width:400,height:400,strokes:[]}),upstream);
+  assert.equal(empty.status,400);
+  assert.equal(calls,1);
+  const offline=await recognizeTegaki(request({width:400,height:400,strokes}),()=>{throw Error();});
+  assert.equal(offline.status,502);
+  assert.deepEqual(await offline.json(),[]);
 });
 test('kana comparison normalizes katakana and accepts the expected kanji',()=>{
   assert.equal(stt.compareSpeech('学校','がっこう','ガッコウ！').score,1);

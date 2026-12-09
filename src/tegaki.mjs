@@ -1,3 +1,4 @@
+import {setupInk} from './ink.mjs';
 import {tegakiText as label} from './keyboard-text.mjs';
 
 export function setupTegaki(app,{notify,listen,base}){
@@ -21,91 +22,21 @@ export function setupTegaki(app,{notify,listen,base}){
     const results=panel.querySelector('.tegaki-results');
     const status=panel.querySelector('.tegaki-status');
     const controls=Object.fromEntries([...panel.querySelectorAll('[data-ink]')].map(button=>[button.dataset.ink,button]));
-    const context=canvas.getContext('2d');
-    const strokes=[];
-    let side=0, pointer=null, pending=null, frame=0;
+    let pending=null;
     field.value=text;
 
     function updateButtons(){
-      controls.find.disabled=!strokes.length||pointer!==null||Boolean(pending);
-      controls.undo.disabled=!strokes.length;
+      controls.find.disabled=!ink.length||ink.drawing||Boolean(pending);
+      controls.undo.disabled=!ink.length;
       controls.listen.disabled=controls.copy.disabled=!text.trim();
-    }
-    function paint(){
-      const size=canvas.getBoundingClientRect().width;
-      const pixels=Math.max(1,Math.round(size*Math.max(2,devicePixelRatio||1)));
-      if(canvas.width!==pixels||canvas.height!==pixels){canvas.width=pixels;canvas.height=pixels;}
-      context.setTransform(1,0,0,1,0,0);
-      context.clearRect(0,0,pixels,pixels);
-      if(!side||!size)return;
-      const scale=pixels/side;
-      context.scale(scale,scale);
-      context.lineWidth=3.5*side/size;
-      context.lineCap=context.lineJoin='round';
-      context.strokeStyle=context.fillStyle=getComputedStyle(canvas).color;
-      for(const [x,y] of strokes){
-        context.beginPath();
-        if(x.length===1){
-          context.arc(x[0],y[0],context.lineWidth/2,0,2*Math.PI);
-          context.fill();
-          continue;
-        }
-        context.moveTo(x[0],y[0]);
-        for(let i=1;i<x.length-1;i++)context.quadraticCurveTo(x[i],y[i],(x[i]+x[i+1])/2,(y[i]+y[i+1])/2);
-        context.lineTo(x.at(-1),y.at(-1));
-        context.stroke();
-      }
-    }
-    function schedulePaint(){
-      if(frame)return;
-      frame=requestAnimationFrame(()=>{frame=0;paint();});
     }
     function invalidate(){
       pending?.abort();pending=null;
       status.textContent='';results.replaceChildren();
     }
-    function finishStroke(){
-      if(pointer===null)return;
-      const id=pointer;pointer=null;
-      if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
-      updateButtons();
-    }
-    function clear(){
-      strokes.length=0;side=0;
-      finishStroke();invalidate();paint();updateButtons();
-    }
-    function addPoint(event){
-      const rect=canvas.getBoundingClientRect();
-      const [x,y]=strokes.at(-1);
-      const point=(value,offset)=>Math.round(Math.max(0,Math.min(side,(value-offset)*side/rect.width))*100)/100;
-      const nextX=point(event.clientX,rect.left),nextY=point(event.clientY,rect.top);
-      if(nextX!==x.at(-1)||nextY!==y.at(-1)){x.push(nextX);y.push(nextY);}
-    }
-    canvas.addEventListener('pointerdown',event=>{
-      if(pointer!==null||event.button!==0)return;
-      event.preventDefault();
-      invalidate();
-      side ||= canvas.getBoundingClientRect().width;
-      pointer=event.pointerId;canvas.setPointerCapture(pointer);
-      strokes.push([[],[]]);addPoint(event);schedulePaint();updateButtons();
-    });
-    canvas.addEventListener('pointermove',event=>{
-      if(event.pointerId!==pointer)return;
-      for(const point of event.getCoalescedEvents?.()??[])addPoint(point);
-      addPoint(event);schedulePaint();
-    });
-    canvas.addEventListener('pointerup',event=>{
-      if(event.pointerId!==pointer)return;
-      addPoint(event);finishStroke();schedulePaint();
-    });
-    for(const name of ['pointercancel','lostpointercapture']){
-      canvas.addEventListener(name,event=>{if(event.pointerId===pointer)finishStroke();});
-    }
-    controls.undo.addEventListener('click',()=>{
-      finishStroke();strokes.pop();
-      if(!strokes.length)side=0;
-      invalidate();paint();updateButtons();
-    });
+    const ink=setupInk(canvas,{onStart:invalidate,onChange:updateButtons});
+    function clear(){invalidate();ink.clear();}
+    controls.undo.addEventListener('click',()=>{invalidate();ink.undo();});
     controls.clear.addEventListener('click',clear);
     field.addEventListener('input',()=>{text=field.value;updateButtons();});
     controls.listen.addEventListener('click',()=>{if(text.trim())listen(text);});
@@ -114,7 +45,7 @@ export function setupTegaki(app,{notify,listen,base}){
       catch{field.select();notify(label.copyFallback);}
     });
     controls.find.addEventListener('click',async()=>{
-      if(!strokes.length||pointer!==null||pending)return;
+      if(!ink.length||ink.drawing||pending)return;
       invalidate();
       const job=new AbortController();pending=job;updateButtons();
       status.textContent=label.loading;
@@ -122,7 +53,7 @@ export function setupTegaki(app,{notify,listen,base}){
       try{
         const response=await fetch(base+'/api/tegaki',{
           method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({width:side,height:side,strokes}),signal:job.signal
+          body:JSON.stringify(ink.rawDrawing()),signal:job.signal
         });
         if(!response.ok)throw Error();
         const candidates=await response.json();
@@ -144,10 +75,8 @@ export function setupTegaki(app,{notify,listen,base}){
         if(pending===job){pending=null;updateButtons();}
       }
     });
-    const resize=new ResizeObserver(paint);
-    resize.observe(canvas);
-    dispose=()=>{invalidate();resize.disconnect();cancelAnimationFrame(frame);finishStroke();};
-    updateButtons();paint();
+    dispose=()=>{invalidate();ink.dispose();};
+    updateButtons();
   }
   return {mount,leave:()=>dispose()};
 }

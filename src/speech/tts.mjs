@@ -1,4 +1,6 @@
 import {clean} from '../core.mjs';
+import {claimPlayback,resetAudio,sharedAudio,stopPlayback} from './playback.mjs';
+import {cloudSpeechAvailable,getJapaneseClip} from './chirp.mjs';
 
 export function readLocal(key, fallback) {
   try { return JSON.parse(globalThis.localStorage.getItem(key)) ?? fallback; }
@@ -33,7 +35,8 @@ export function saveSpeech(values) {
 const synth=globalThis.speechSynthesis;
 const voiceListeners=new Set();
 const noJapanese='В браузере нет японского голоса. Добавьте японский голос в настройках системы.';
-export const speechAvailable=()=>Boolean(synth&&globalThis.SpeechSynthesisUtterance);
+const browserSpeechAvailable=()=>Boolean(synth&&globalThis.SpeechSynthesisUtterance);
+export const speechAvailable=(lang='ja-JP')=>browserSpeechAvailable()||(lang==='ja-JP'&&cloudSpeechAvailable());
 function japaneseVoiceRank(voice){
   const name=voice.name??'';
   const quality=/neural|natural|premium|enhanced|高品質|拡張/iu.test(name)?2:/^google\b/iu.test(name)?1:0;
@@ -42,7 +45,7 @@ function japaneseVoiceRank(voice){
 export const voices=prefix=>(synth?.getVoices()??[])
   .filter(voice=>voice.lang.toLowerCase().startsWith(prefix))
   .sort((a,b)=>prefix==='ja'?japaneseVoiceRank(b)-japaneseVoiceRank(a):Number(b.localService)-Number(a.localService));
-export const voiceWarning=()=>speechAvailable()&&!voices('ja').length?noJapanese:'';
+export const voiceWarning=()=>browserSpeechAvailable()&&!voices('ja').length?'Если облачная озвучка недоступна, понадобится японский голос браузера.':'';
 export const onVoices=callback=>{voiceListeners.add(callback);return ()=>voiceListeners.delete(callback);};
 synth?.addEventListener('voiceschanged',()=>voiceListeners.forEach(callback=>callback()));
 let showError=()=>{},active=null,serial=0;
@@ -73,6 +76,14 @@ export function sentences(text) {
 
 function clear(job) {
   clearTimeout(job.timer);clearTimeout(job.pauseTimer);clearInterval(job.watchdog);
+  const cloud=job.cloud;
+  job.cloud=null;
+  if(cloud){
+    cloud.abort.abort();
+    if(cloud.audio)resetAudio(cloud.audio);
+    if(cloud.url)URL.revokeObjectURL(cloud.url);
+    job.button?.removeAttribute('aria-busy');
+  }
   if(job.utterance){
     for(const name of ['onend','onerror','onboundary','onpause','onresume'])job.utterance[name]=null;
   }
@@ -80,15 +91,17 @@ function clear(job) {
 }
 function finish(job,completed) {
   if(active!==job)return;
-  active=null;clear(job);
+  active=null;job.release?.();clear(job);
   job.button?.classList.remove('speaking');
   job.button?.removeAttribute('aria-pressed');
   job.onFinish?.(completed);
 }
-export function stopSpeech(){
-  const job=active;
-  if(job){finish(job,false);synth?.cancel();if(synth?.paused)synth.resume();}
+function cancelSpeech(job){
+  const utterance=job.utterance;
+  finish(job,false);
+  if(utterance){synth.cancel();if(synth.paused)synth.resume();}
 }
+export const stopSpeech=stopPlayback;
 export const pauseSequence=stopSpeech;
 export const speechState=()=>active?.state??'idle';
 
@@ -97,7 +110,9 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
   if(!items.length){onFinish?.(false);return false;}
   if(!speechAvailable()){showError('В этом браузере недоступна озвучка.');onFinish?.(false);return false;}
   const job={id:++serial,items,index:start,chunk:0,offset:0,state:'playing',button,onFinish,onState};
-  active=job;synth.cancel();if(synth.paused)synth.resume();
+  job.release=claimPlayback(()=>cancelSpeech(job),button);
+  active=job;
+  synth?.cancel();if(synth?.paused)synth.resume();
   button?.classList.add('speaking');button?.setAttribute('aria-pressed','true');
   const valid=()=>active?.id===job.id;
   const step=()=>{
@@ -109,24 +124,9 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     if(!valid())return;
     const text=item.chunks?.[job.chunk]??item.text;
     const lang=item.lang??'ja-JP';
-    const utterance=new SpeechSynthesisUtterance(text);
-    utterance.lang=lang;
-    const voiceList=voices(lang.slice(0,2));
-    if(lang==='ja-JP'&&!voiceList.length&&synth.getVoices().length){
-      finish(job,false);showError(noJapanese);return;
-    }
-    const selected=lang==='ja-JP'?speechSettings.voice:speechSettings.voiceRu;
-    const voice=voiceList.find(v=>v.voiceURI===selected)??voiceList[0];
-    if(voice)utterance.voice=voice;
     const rateKey=lang==='ja-JP'?'rate':'rateRu';
-    utterance.rate=Math.max(limits[rateKey][0],speechSettings[rateKey]*rateScale);
-    utterance.pitch=speechSettings.pitch;utterance.volume=speechSettings.volume;
-    job.utterance=utterance;
-    utterance.onboundary=event=>{
-      if(valid()&&job.utterance===utterance&&event.name!=='sentence')onBoundary?.(job.offset+event.charIndex,event.charLength||0);
-    };
-    utterance.onend=()=>{
-      if(!valid()||job.utterance!==utterance)return;
+    const rate=Math.max(limits[rateKey][0],speechSettings[rateKey]*rateScale);
+    const advance=()=>{
       clear(job);
       if(job.chunk+1<(item.chunks?.length??1)){job.chunk++;job.offset+=text.length;step();return;}
       const last=job.index+1>=items.length;
@@ -138,6 +138,28 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       const delay=item.paragraphEnd?speechSettings.paragraphPause:speechSettings.sentencePause;
       job.timer=setTimeout(step,(item.pause??delay)*1000);
     };
+    const speakWithBrowser=()=>{
+    if(!valid()||job.state!=='playing')return;
+    if(!browserSpeechAvailable()){finish(job,false);showError('Озвучка пока недоступна.');return;}
+    const utterance=new SpeechSynthesisUtterance(item.chunks?.length===1&&lang==='ja-JP'&&item.reading?item.reading:text);
+    utterance.lang=lang;
+    const voiceList=voices(lang.slice(0,2));
+    if(lang==='ja-JP'&&!voiceList.length&&synth.getVoices().length){
+      finish(job,false);showError(noJapanese);return;
+    }
+    const selected=lang==='ja-JP'?speechSettings.voice:speechSettings.voiceRu;
+    const voice=voiceList.find(v=>v.voiceURI===selected)??voiceList[0];
+    if(voice)utterance.voice=voice;
+    utterance.rate=rate;
+    utterance.pitch=speechSettings.pitch;utterance.volume=speechSettings.volume;
+    job.utterance=utterance;
+    utterance.onboundary=event=>{
+      if(valid()&&job.utterance===utterance&&event.name!=='sentence')onBoundary?.(job.offset+event.charIndex,event.charLength||0);
+    };
+    utterance.onend=()=>{
+      if(!valid()||job.utterance!==utterance)return;
+      advance();
+    };
     utterance.onerror=event=>{
       if(!valid()||job.utterance!==utterance)return;
       if(!['canceled','interrupted'].includes(event.error))showError(lang==='ja-JP'&&!voices('ja').length?noJapanese:'Озвучка прервана. Проверьте выбранный голос.');
@@ -146,11 +168,47 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     utterance.onpause=()=>clearTimeout(job.pauseTimer);
     job.watchdog=setInterval(()=>{if(valid()&&job.state==='playing'&&synth.speaking&&!synth.paused){synth.pause();synth.resume();}},10000);
     try{synth.speak(utterance);}catch{finish(job,false);showError('Не удалось запустить озвучку.');}
+    };
+    if(lang!=='ja-JP'||!cloudSpeechAvailable()){speakWithBrowser();return;}
+    const cloud={abort:new AbortController()};
+    job.cloud=cloud;
+    job.button?.setAttribute('aria-busy','true');
+    const ownsClip=()=>valid()&&job.cloud===cloud;
+    const fallback=()=>{
+      if(!ownsClip())return;
+      clear(job);speakWithBrowser();
+    };
+    cloud.resume=()=>{
+      if(!ownsClip()||job.state!=='playing')return;
+      if(cloud.failed){fallback();return;}
+      if(cloud.audio)void cloud.audio.play().catch(error=>{
+        if(error.name!=='AbortError'||job.state!=='paused')fallback();
+      });
+    };
+    void getJapaneseClip(text,item.chunks?.length===1?item.reading:undefined,rate,speechSettings.pitch,cloud.abort.signal)
+      .then(blob=>{
+        if(!ownsClip())return;
+        if(!blob){cloud.failed=true;cloud.resume();return;}
+        const audio=sharedAudio();
+        cloud.audio=audio;cloud.url=URL.createObjectURL(blob);
+        audio.controls=false;audio.preload='auto';
+        audio.src=cloud.url;
+        audio.playbackRate=rate/Math.max(.25,rate);
+        audio.volume=speechSettings.volume;
+        const events={signal:cloud.abort.signal};
+        audio.addEventListener('playing',()=>{if(ownsClip()&&!audio.paused)job.button?.removeAttribute('aria-busy');},events);
+        audio.addEventListener('ended',()=>{if(ownsClip()&&audio.ended)advance();},events);
+        audio.addEventListener('error',()=>{if(audio.error){cloud.failed=true;cloud.resume();}},events);
+        cloud.resume();
+      }).catch(()=>{
+        if(ownsClip()){cloud.failed=true;cloud.resume();}
+      });
   };
   job.toggle=()=>{
     if(job.state==='playing'){
       job.state='paused';
-      if(job.utterance){
+      if(job.cloud){job.cloud.audio?.pause();}
+      else if(job.utterance){
         synth.pause();
         job.pauseTimer=setTimeout(()=>{
           if(!valid()||job.state!=='paused')return;
@@ -160,7 +218,8 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     }else{
       job.state='playing';
       clearTimeout(job.pauseTimer);
-      if(job.utterance)synth.resume();else step();
+      if(job.cloud)job.cloud.resume();
+      else if(job.utterance)synth.resume();else step();
     }
     if(valid())onState?.(job.state);
   };
@@ -171,7 +230,7 @@ export function toggleSpeech(){active?.toggle();}
 export function speak(text,lang,settings={},button,callbacks={}){
   if(!text)return Promise.resolve(true);
   if(button&&active?.button===button){stopSpeech();return Promise.resolve(false);}
-  return new Promise(resolve=>playQueue(sentences(text).map(item=>({...item,lang})),{
+  return new Promise(resolve=>playQueue(sentences(text).map(item=>({...item,lang,reading:item.text===text?settings.reading:undefined})),{
     button,onStep:callbacks.onStep,onBoundary:callbacks.onBoundary,rateScale:settings.rateScale??1,onFinish:ok=>{callbacks.onFinish?.(ok);resolve(ok);}
   }));
 }
@@ -187,7 +246,7 @@ export function playSequence(cards,index,options,_settings,onCard,onFinish){
     }
     fields.forEach(([text,lang],field)=>{
       const parts=sentences(clean(text));
-      parts.forEach((part,j)=>items.push({...part,lang,cardIndex:i,first:field===0&&j===0,paragraphEnd:field===fields.length-1&&j===parts.length-1}));
+      parts.forEach((part,j)=>items.push({...part,lang,reading:field===0&&part.text===clean(text)?c.reading:undefined,cardIndex:i,first:field===0&&j===0,paragraphEnd:field===fields.length-1&&j===parts.length-1}));
     });
   }
   playQueue(items,{onStep:item=>{if(item.first)onCard(item.cardIndex);},onFinish});

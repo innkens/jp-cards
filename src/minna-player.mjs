@@ -1,19 +1,24 @@
+import {claimPlayback,resetAudio,stopPlayback} from './speech/playback.mjs';
+import {speechSettings} from './speech/tts.mjs';
+
 export function makeMinnaPlayer(audio){
   let active;
   function stop(){
     if(!active)return;
     const previous=active;
     active=null;
+    previous.release();
     previous.events.abort();
-    audio.pause();audio.removeAttribute('src');audio.load();audio.remove();
+    resetAudio(audio);
     previous.button.setAttribute('aria-pressed','false');
     previous.status.textContent='';
   }
 
   function play({url,button,status,slot,title}){
-    stop();
+    stopPlayback();
     if(!url){status.textContent='Озвучка пока недоступна';return;}
     const current={button,status,events:new AbortController(),started:false};
+    current.release=claimPlayback(stop,button);
     active=current;
     const options={signal:current.events.signal};
     const state=(message,playing=false)=>{
@@ -32,7 +37,12 @@ export function makeMinnaPlayer(audio){
     audio.addEventListener('error',()=>{if(audio.error)failed();},options);
     state('Загружаем запись…');
     audio.setAttribute('aria-label',title);
+    audio.setAttribute('controlslist','nodownload');
+    audio.className='minna-shared-audio';
+    audio.controls=true;audio.preload='none';
     audio.src=url;
+    audio.playbackRate=speechSettings.rate;
+    audio.volume=speechSettings.volume;
     slot.append(audio);
     void audio.play().catch(failed);
   }

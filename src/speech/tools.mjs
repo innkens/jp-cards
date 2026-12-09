@@ -1,6 +1,8 @@
 import {clean,tokenize,missingRuby} from '../core.mjs';
 import * as tts from './tts.mjs';
 import * as stt from './stt.mjs';
+import {kanaRows,kanaPunctuation,kana} from '../keyboard.mjs';
+import {pronunciationGuide} from './pronunciation-guide.mjs';
 
 const ttsKey='jp-speech.tts.v1',sttKey='jp-speech.stt.v1';
 const examples=[
@@ -9,14 +11,22 @@ const examples=[
   '最近、朝の時間を有効に使うために、少し早く起きるようにしています。はじめは大変でしたが、少しずつ慣れてきました。',
   '知らない町を歩くと、普段は気づかないような小さな発見があります。道に迷ったおかげで、静かな喫茶店を見つけました。'
 ];
+const exampleTranslations=[
+  ['Доброе утро.','Сегодня хорошая погода.','Я пойду в парк.','Мы с друзьями поедим бэнто.'],
+  ['Каждое утро я иду пешком до станции.','В дождливые дни я еду на автобусе.','Мне нравится читать книги в поезде.'],
+  ['В последнее время я стараюсь вставать пораньше, чтобы с пользой проводить утро.','Поначалу было трудно, но я постепенно привык.'],
+  ['Когда гуляешь по незнакомому городу, замечаешь мелочи, мимо которых обычно проходишь.','Я заблудился и благодаря этому нашёл тихую кофейню.']
+];
 const safeHistory=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x?.text==='string'&&Number.isFinite(x.date)).slice(0,max):[];
 const previous=tts.readLocal(ttsKey,{})??{},past=tts.readLocal(sttKey,{})??{};
-const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:Boolean(previous.ruby),history:safeHistory(previous.history,20),cache:Array.isArray(previous.cache)?previous.cache.filter(x=>typeof x?.hash==='string'&&typeof x?.markup==='string').slice(0,20):[]};
+const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:Boolean(previous.ruby),loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
+  showTranslation:Boolean(previous.showTranslation),translationText:typeof previous.translationText==='string'?previous.translationText:'',
+  history:safeHistory(previous.history,20),cache:Array.isArray(previous.cache)?previous.cache.filter(x=>typeof x?.hash==='string'&&typeof x?.markup==='string').slice(0,20):[]};
 const dictation={text:typeof past.text==='string'?past.text:'',history:safeHistory(past.history,10)};
 const e=value=>String(value??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,id,extra='')=>'<button type="button" data-tool="'+id+'" '+extra+'>'+label+'</button>';
 const format=value=>Number(value).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
-const rangeLabels={rate:'Скорость · японский',rateRu:'Скорость · русский',pitch:'Тон',volume:'Громкость',sentencePause:'Пауза между предложениями',paragraphPause:'Пауза между абзацами'};
+const rangeLabels={rate:'Скорость · японский',rateRu:'Скорость · русский',pitch:'Тон',volume:'Громкость',sentencePause:'Пауза между предложениями/строками',paragraphPause:'Пауза между абзацами'};
 const ranges={rate:[0.5,2,0.1,'×'],rateRu:[0.5,2,0.1,'×'],pitch:[0.5,2,0.1,''],volume:[0,1,0.1,''],sentencePause:[0,2,0.1,' с'],paragraphPause:[0,3,0.1,' с']};
 const outputValue=(name,value)=>format(value)+ranges[name][3];
 function slider(name){
@@ -67,6 +77,7 @@ function hash(text){
 export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   let view='', origin=null, markup='', markupText='', annotateJob=null, annotationMessage='', statisticsTimer, writeTimer;
   let playingText='', step=-1, boundary=null, playing='idle', itemList=[], exampleIndex=0;
+  let selectedStep=0, keyboardScript='hiragana', translating=null, translationMessage='', presentedShare='', returnFocus=null;
   let mode=null,mic='idle',recordMessage='',errorCode='',timer=null,started=0,fragments=[],spoken='',interim='',target=null,result=null;
   function saveSoon(){
     clearTimeout(writeTimer);writeTimer=setTimeout(persist,200);
@@ -83,35 +94,159 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   }
   function mount(next){
     view=next;
+    if(view==='tts'&&globalThis.location){
+      const shared=new URLSearchParams(location.hash.slice(1)).get('text');
+      if(shared&&shared!==presentedShare&&Array.from(shared).length<=5000){
+        presentedShare=shared;voiceState.text=shared;voiceState.translationText='';selectedStep=0;saveSoon();
+      }
+    }
     if(view==='tts')renderTts();else if(view==='stt')renderStt();else if(view==='dictation')renderPractice();
   }
   function leave(){
     view='';origin=null;
     tts.stopSpeech();stt.stopRecognition({immediate:true});
     clearInterval(timer);clearTimeout(statisticsTimer);annotateJob?.abort();annotateJob=null;
+    cancelTranslation();app.classList.remove('speech-fullscreen');returnFocus=null;
     persist();mode=null;target=null;result=null;
   }
   function renderTts(){
-    app.innerHTML='<h1>Текст в речь</h1><div class="tools-grid"><section class="panel">'
-      +'<label class="field">Японский текст<textarea id="speech-draft" rows="9" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
+    app.innerHTML='<h1>Текст в речь</h1><div class="tools-grid tts-layout"><section class="panel tts-editor">'
+      +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
       +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Вставить пример','example')+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
+      +'<details class="section"><summary>Японская клавиатура</summary><div class="row">'+button('Хирагана','inline-kana','data-script="hiragana" aria-pressed="'+(keyboardScript==='hiragana')+'"')+button('Катакана','inline-kana','data-script="katakana" aria-pressed="'+(keyboardScript==='katakana')+'"')+'</div><div id="inline-kana" class="inline-kana"></div></details>'
+      +'<div class="row" role="group" aria-label="Отображение текста">'+button('Только текст','text-only','aria-pressed="'+!voiceState.showTranslation+'"')+button('Предложение + перевод','show-translation','aria-pressed="'+voiceState.showTranslation+'"')+'</div>'
       +'<label class="check"><input type="checkbox" id="show-ruby" '+(voiceState.ruby?'checked':'')+'> Показать с фуриганой</label><div id="annotation-status" role="status"></div>'
-      +'<div id="speak-preview" class="speech-preview jp" lang="ja"></div></section>'
-      +'<aside>'+pronunciation()+'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'
-      +'<section class="panel tool-player"><div class="row">'+button('Воспроизвести','play','class="primary" id="tool-play"')+button('Стоп','stop','id="tool-stop"')+'<span role="status" id="play-status"></span></div><progress id="speech-progress" value="0" max="1" aria-label="Прогресс чтения"></progress>'
-      +'<small>Скачивание аудио появится, когда будет подключён серверный синтез; встроенный голос браузера воспроизводится только в реальном времени.</small></section>';
+      +'<div id="translation-controls" '+(voiceState.showTranslation?'':'hidden')+'><div class="row">'+button('Перевести','translate')+'<p class="muted" id="translation-status" role="status"></p></div><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод, по одному предложению на строку<textarea id="manual-translation" lang="ru" rows="3">'+e(voiceState.translationText)+'</textarea></label></details></div></div>'
+      +'<div id="speak-preview" class="speech-preview jp" lang="ja"></div>'
+      +'<section class="tool-player tts-player" aria-label="Плеер"><div class="row">'+button('Озвучить','play','class="primary" id="tool-play"')+button('Стоп','stop','id="tool-stop"')
+      +button('Предыдущее','previous-sentence')+button('Повторить','repeat-sentence')+button('Следующее','next-sentence')
+      +button('На весь экран','fullscreen','id="tts-fullscreen" aria-pressed="false"')+button('Поделиться','share-text')+'<span role="status" id="play-status"></span></div>'
+      +'<progress id="speech-progress" value="0" max="1" aria-label="Прогресс чтения"></progress>'
+      +'<input id="speech-share" type="url" aria-label="Ссылка на японский текст" readonly hidden>'
+      +'<div class="row tts-modes"><label class="check"><input type="checkbox" data-tts-option="loop" '+(voiceState.loop?'checked':'')+'> Повторять весь текст</label>'
+      +'<label class="check"><input type="checkbox" data-tts-option="pauseAfter" '+(voiceState.pauseAfter?'checked':'')+'> Останавливаться после каждого предложения</label></div>'
+      +'<details class="tts-shortcuts"><summary>Сочетания клавиш</summary><p class="muted">Пробел или Ctrl+Enter — пуск и пауза. S или Esc — стоп. Стрелки ← → — соседнее предложение. R — повтор. F — полноэкранное чтение. + и − — скорость.</p></details></section></section>'
+      +'<aside class="tts-options"><section class="panel"><h2>Темп чтения</h2><div class="tts-ranges">'+slider('rate')+slider('sentencePause')+slider('paragraphPause')+'</div>'
+      +'<details class="full-speech"><summary>Дополнительные настройки</summary><div class="pronunciation">'+slider('pitch')+slider('volume')+'</div>'
+      +[['highlight','Подсветка'],['scroll','Автопрокрутка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
+      +'</details><small>Голос браузера воспроизводится в реальном времени. Для сохранения в MP3 или WAV нужен отдельный синтезатор.</small></section>'
+      +'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'+pronunciationGuide();
+    paintKeyboard();
+    paintTranslationStatus();
     updateTts();
     if(voiceState.ruby)requestRuby();
+  }
+  function paintKeyboard(){
+    const key=char=>button(e(char),'kana-insert','lang="ja" data-char="'+e(char)+'"');
+    app.querySelector('#inline-kana').innerHTML=kanaRows.map(row=>'<div class="kana-line">'+Array.from(row,char=>char==='・'?'<span></span>':key(kana(char,keyboardScript))).join('')+'</div>').join('')
+      +'<div class="row kana-edit">'+kanaPunctuation.map(key).join('')+button('Пробел','kana-insert','data-char=" "')+button('Новая строка','kana-insert','data-char="&#10;"')+button('Стереть','kana-backspace')+'</div>';
+  }
+  function editKana(char,remove=false){
+    const field=app.querySelector('#speech-draft');
+    let start=field.selectionStart;
+    const end=field.selectionEnd;
+    if(remove&&start===end&&start)start-=Array.from(field.value.slice(0,start)).at(-1).length;
+    field.setRangeText(char,start,end,'end');
+    field.focus();
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  function paintTranslationStatus(){
+    const status=app.querySelector('#translation-status');
+    if(!status)return;
+    status.textContent=translationMessage;
+    app.querySelector('[data-tool="translate"]').disabled=Boolean(translating)||!voiceState.text.trim()||Array.from(voiceState.text).length>5000;
+  }
+  function cancelTranslation(){
+    translating?.abort();translating=null;translationMessage='';
+  }
+  function setTranslation(value){
+    voiceState.translationText=value;
+    const field=app.querySelector('#manual-translation');
+    if(field)field.value=value;
+    saveSoon();
+  }
+  async function translateText(){
+    const parts=tts.sentences(voiceState.text);
+    if(!parts.length||translating)return;
+    const job=new AbortController();
+    translating=job;translationMessage='Подготавливаем перевод…';paintTranslationStatus();
+    const options={sourceLanguage:'ja',targetLanguage:'ru'};
+    let translator;
+    try{
+      if(!globalThis.Translator||await globalThis.Translator.availability(options)==='unavailable')throw Error();
+      job.signal.throwIfAborted();
+      translator=await globalThis.Translator.create({...options,signal:job.signal});
+      const lines=[];
+      for(const part of parts){
+        const line=await translator.translate(part.text,{signal:job.signal});
+        lines.push(line.replace(/\s+/gu,' ').trim());
+      }
+      job.signal.throwIfAborted();
+      setTranslation(lines.join('\n'));translationMessage='Перевод готов.';paintPreview();
+    }catch{
+      if(!job.signal.aborted){
+        translationMessage='Автоматический перевод недоступен. Можно ввести перевод вручную.';
+        app.querySelector('#translation-controls details').open=true;
+      }
+    }finally{
+      translator?.destroy();
+      if(translating===job){translating=null;paintTranslationStatus();}
+    }
+  }
+  function showTranslation(show){
+    voiceState.showTranslation=show;
+    app.querySelector('#translation-controls').hidden=!show;
+    app.querySelector('[data-tool="show-translation"]').setAttribute('aria-pressed',String(show));
+    app.querySelector('[data-tool="text-only"]').setAttribute('aria-pressed',String(!show));
+    saveSoon();paintPreview();
+  }
+  function toggleFullscreen(){
+    const active=app.classList.toggle('speech-fullscreen');
+    const control=app.querySelector('#tts-fullscreen');
+    control.textContent=active?'Выйти из полноэкранного режима':'На весь экран';
+    control.setAttribute('aria-pressed',String(active));
+    if(active){returnFocus=document.activeElement;control.focus({preventScroll:true});paintPreview(true);}
+    else{(returnFocus??control).focus({preventScroll:true});returnFocus=null;}
+  }
+  function moveSentence(offset,only=false){
+    const length=tts.sentences(voiceState.text).length;
+    if(length)startTts(Math.max(0,Math.min(length-1,selectedStep+offset)),only);
+  }
+  function togglePlayback(){
+    if(playing==='idle')startTts();
+    else tts.toggleSpeech();
+  }
+  function changeRate(delta){
+    const rate=app.querySelector('[data-speech-setting="rate"]');
+    rate.value=String(Number(rate.value)+delta);
+    rate.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  async function shareText(){
+    const shared=new URL(location.href);
+    shared.hash=new URLSearchParams({text:voiceState.text}).toString();
+    try{
+      await navigator.clipboard.writeText(shared.href);
+      notify('Ссылка с текстом скопирована.');
+    }catch{
+      const field=app.querySelector('#speech-share');
+      if(!field)return;
+      field.hidden=false;field.value=shared.href;field.focus();field.select();
+      notify('Нажмите Ctrl+C, чтобы скопировать ссылку.');
+    }
   }
   function updateStats(){
     const stats=app.querySelector('#speech-stats');
     if(!stats)return;
     const {characters,words}=count(voiceState.text), parts=tts.sentences(voiceState.text);
-    const seconds=Math.round(characters/6.5+parts.slice(0,-1).reduce((n,x)=>n+(x.paragraphEnd?tts.speechSettings.paragraphPause:tts.speechSettings.sentencePause),0));
+    const seconds=Math.round(characters/(6.5*tts.speechSettings.rate)+parts.slice(0,-1).reduce((n,x)=>n+(x.paragraphEnd?tts.speechSettings.paragraphPause:tts.speechSettings.sentencePause),0));
     stats.textContent=characters+' / 5000 символов · '+words+' слов · около '+Math.floor(seconds/60)+' мин '+seconds%60+' с';
     if(characters>5000)stats.textContent+=' · Сократите текст перед воспроизведением.';
     const play=app.querySelector('#tool-play');
     if(play)play.disabled=playing==='idle'&&(!tts.speechAvailable()||characters>5000||!voiceState.text.trim());
+    for(const key of ['fullscreen','share-text','previous-sentence','next-sentence','repeat-sentence']){
+      const control=app.querySelector('[data-tool="'+key+'"]');
+      if(control)control.disabled=!parts.length||(characters>5000&&key!=='fullscreen');
+    }
   }
   function markedItems(){
     if(!voiceState.ruby||markupText!==voiceState.text)return [];
@@ -121,7 +256,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   function paintPreview(scrollToActive=false){
     const preview=app.querySelector('#speak-preview');
     if(!preview)return;
-    const marked=markedItems();
+    const marked=markedItems(), translations=voiceState.translationText.split(/\r?\n/u);
     preview.innerHTML=itemList.map((item,i)=>{
       const current=i===step&&playing!=='idle', mark=current&&tts.speechSettings.highlight, source=marked[i];
       let text;
@@ -143,7 +278,9 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
         const {index,length}=boundary;
         text=e(item.text.slice(0,index))+'<u>'+e(item.text.slice(index,index+length))+'</u>'+e(item.text.slice(index+length));
       }else text=e(item.text);
-      return '<button type="button" lang="ja" class="sentence '+(mark?'reading-now':'')+'" data-tool="sentence" data-index="'+i+'">'+text+'</button>'+(item.paragraphEnd?'<br>':' ');
+      const line='<button type="button" lang="ja" class="sentence '+(mark?'reading-now':'')+'" data-tool="sentence" data-index="'+i+'">'+text+'</button>';
+      if(voiceState.showTranslation)return '<div class="tts-bilingual-line'+(item.paragraphEnd?' tts-paragraph-end':'')+'">'+line+(translations[i]?'<div lang="ru" class="tts-translation">'+e(translations[i])+'</div>':'')+'</div>';
+      return line+(item.paragraphEnd?'<br>':' ');
     }).join('');
     if(scrollToActive&&tts.speechSettings.scroll&&step>=0){
       preview.querySelector('[data-index="'+step+'"]')?.scrollIntoView({block:'nearest',behavior:'instant'});
@@ -152,7 +289,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   function playbackUi(){
     const play=app.querySelector('#tool-play');
     if(!play)return;
-    play.textContent={idle:'Воспроизвести',playing:'Пауза',paused:'Продолжить'}[playing];
+    play.textContent={idle:'Озвучить',playing:'Пауза',paused:'Продолжить'}[playing];
     play.classList.toggle('speaking',playing==='playing');play.setAttribute('aria-pressed',String(playing==='playing'));
     app.querySelector('#tool-stop').disabled=playing==='idle';
     const progress=app.querySelector('#speech-progress');
@@ -162,22 +299,32 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   }
   function updateTts(){
     itemList=tts.sentences(playing==='idle'?voiceState.text:playingText);
-    updateStats();paintPreview();playbackUi();
+    paintPreview();playbackUi();paintTranslationStatus();
     const message=app.querySelector('#annotation-status');
     if(message){
       message.textContent=annotationMessage;
       if(annotationMessage&&!annotateJob&&voiceState.ruby)message.insertAdjacentHTML('beforeend',' '+button('Повторить','ruby-retry'));
     }
   }
-  function setText(text,known){
+  function setText(text,known,translation='',editing=false){
+    clearTimeout(statisticsTimer);
     if(playing!=='idle')tts.stopSpeech();
+    cancelTranslation();selectedStep=0;setTranslation(translation);
+    const share=app.querySelector('#speech-share');
+    if(share)share.hidden=true;
     voiceState.text=text;
     annotateJob?.abort();annotateJob=null;annotationMessage='';
     if(known){markup=known;markupText=text;}else{markup='';markupText='';}
     const field=app.querySelector('#speech-draft');
-    if(field)field.value=text;
+    if(field&&field.value!==text)field.value=text;
     saveSoon();
-    if(view==='tts'){updateTts();if(voiceState.ruby)requestRuby();}
+    if(view==='tts'){
+      updateTts();
+      if(voiceState.ruby){
+        if(editing)statisticsTimer=setTimeout(requestRuby,300);
+        else requestRuby();
+      }
+    }
   }
   async function requestRuby(){
     const text=voiceState.text;
@@ -213,8 +360,8 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     playingText=text;step=-1;boundary=null;
     const items=tts.sentences(text);
     if(!items.length)return;
-    tts.playQueue(items,{start:index,only,onState:state=>{playing=state;playbackUi();},onStep:(_item,pos)=>{
-      step=pos;boundary=null;itemList=items;paintPreview(true);playbackUi();
+    tts.playQueue(items,{start:index,only,loop:()=>voiceState.loop,pauseBetween:()=>voiceState.pauseAfter,onState:state=>{playing=state;playbackUi();},onStep:(_item,pos)=>{
+      step=pos;selectedStep=pos;boundary=null;itemList=items;paintPreview(true);playbackUi();
     },onBoundary:(position,length)=>{
       const chunk=items[step]?.text??'';
       boundary={index:position,length:length||chunk.slice(position).match(/^[\p{L}\p{N}]+/u)?.[0].length||1};
@@ -342,10 +489,28 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     const {tool,index}=control.dataset;
     const i=Number(index);
     switch(tool){
-      case 'play':if(playing==='idle')startTts();else tts.toggleSpeech();break;
+      case 'play':togglePlayback();break;
       case 'stop':tts.stopSpeech();break;
       case 'sentence':if(Array.from(voiceState.text).length<=5000)startTts(i,event.shiftKey);break;
-      case 'example':setText(examples[exampleIndex++%examples.length]);break;
+      case 'example':{
+        const index=exampleIndex++%examples.length;
+        setText(examples[index],null,exampleTranslations[index].join('\n'));break;
+      }
+      case 'previous-sentence':moveSentence(-1);break;
+      case 'next-sentence':moveSentence(1);break;
+      case 'repeat-sentence':moveSentence(0,true);break;
+      case 'fullscreen':toggleFullscreen();break;
+      case 'share-text':await shareText();break;
+      case 'translate':await translateText();break;
+      case 'show-translation':showTranslation(true);break;
+      case 'text-only':showTranslation(false);break;
+      case 'say-example':tts.speak(control.dataset.reading,'ja-JP',{},control);break;
+      case 'inline-kana':
+        keyboardScript=control.dataset.script;
+        app.querySelectorAll('[data-tool="inline-kana"]').forEach(node=>node.setAttribute('aria-pressed',String(node===control)));
+        paintKeyboard();break;
+      case 'kana-insert':editKana(control.dataset.char);break;
+      case 'kana-backspace':editKana('',true);break;
       case 'tts-clear':setText('');break;
       case 'ruby-retry':requestRuby();break;
       case 'paste':try{setText(await navigator.clipboard.readText());}catch{notify('Буфер недоступен. Используйте Ctrl+V.');}break;
@@ -392,6 +557,12 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   app.addEventListener('click',click);
   app.addEventListener('input',event=>{
     const control=event.target;
+    if(control.dataset.ttsOption){
+      voiceState[control.dataset.ttsOption]=control.checked;saveSoon();return;
+    }
+    if(control.id==='manual-translation'){
+      cancelTranslation();setTranslation(control.value);paintPreview();paintTranslationStatus();return;
+    }
     if(control.dataset.speechSetting){
       const name=control.dataset.speechSetting;
       const value=control.type==='checkbox'?control.checked:control.type==='range'?Number(control.value):control.value;
@@ -401,10 +572,8 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       if(view==='tts'){updateStats();if(name==='highlight')paintPreview();}
       return;
     }
-    if(control.id==='speech-draft'){
-      voiceState.text=control.value;annotateJob?.abort();annotateJob=null;annotationMessage='';saveSoon();
-      if(playing!=='idle')tts.stopSpeech();
-      clearTimeout(statisticsTimer);statisticsTimer=setTimeout(()=>{updateTts();if(voiceState.ruby)requestRuby();},300);
+    if(control.id==='speech-draft'&&voiceState.text!==control.value){
+      setText(control.value,null,'',true);
     }
     if(control.id==='transcript'&&view==='stt'){dictation.text=control.value;fragments=[];saveSoon();transcriptStats();}
   });
@@ -415,10 +584,22 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     updateTts();
   });
   document.addEventListener('keydown',event=>{
-    if(event.defaultPrevented||event.repeat||event.ctrlKey||event.altKey||event.metaKey||document.querySelector('dialog[open]'))return;
-    if(view==='tts'&&event.key==='Escape'){tts.stopSpeech();return;}
+    if(event.defaultPrevented||event.repeat||event.altKey||document.querySelector('dialog[open]'))return;
+    if(view==='tts'&&(event.ctrlKey||event.metaKey)&&event.key==='Enter'){
+      event.preventDefault();togglePlayback();return;
+    }
+    if(event.ctrlKey||event.metaKey)return;
+    if(view==='tts'&&event.key==='Escape'){
+      if(app.classList.contains('speech-fullscreen'))toggleFullscreen();else tts.stopSpeech();
+      return;
+    }
     if(event.target.closest?.('input,textarea,select,button,[contenteditable]'))return;
-    if(view==='tts'&&event.code==='Space'){event.preventDefault();if(playing==='idle')startTts();else tts.toggleSpeech();}
+    if(view==='tts'){
+      const keys={Space:togglePlayback,KeyS:()=>tts.stopSpeech(),ArrowLeft:()=>moveSentence(-1),ArrowRight:()=>moveSentence(1),
+        KeyR:()=>moveSentence(0,true),KeyF:()=>{if(itemList.length)toggleFullscreen();}};
+      const action=keys[event.code]??({'+':()=>changeRate(0.1),'-':()=>changeRate(-0.1)})[event.key];
+      if(action){event.preventDefault();action();}
+    }
     if(view==='stt'&&event.code==='KeyM'){event.preventDefault();toggleMic();}
   });
   window.addEventListener('pagehide',()=>{persist();tts.stopSpeech();stt.stopRecognition({immediate:true});});

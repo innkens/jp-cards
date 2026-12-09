@@ -84,7 +84,7 @@ export function stopSpeech(){
 export const pauseSequence=stopSpeech;
 export const speechState=()=>active?.state??'idle';
 
-export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onState,onFinish,rateScale=1}={}) {
+export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onState,onFinish,rateScale=1,loop=()=>false,pauseBetween=()=>false}={}) {
   stopSpeech();
   if(!items.length){onFinish?.(false);return false;}
   if(!speechAvailable()){showError('В этом браузере недоступна озвучка.');onFinish?.(false);return false;}
@@ -117,8 +117,12 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       if(!valid()||job.utterance!==utterance)return;
       clear(job);
       if(job.chunk+1<(item.chunks?.length??1)){job.chunk++;job.offset+=text.length;step();return;}
-      if(only||job.index+1>=items.length){finish(job,true);return;}
-      job.index++;job.chunk=0;job.offset=0;
+      const last=job.index+1>=items.length;
+      if(only||(last&&!loop())){finish(job,true);return;}
+      job.index=last?0:job.index+1;job.chunk=0;job.offset=0;
+      if(pauseBetween()){
+        job.state='paused';onState?.('paused');return;
+      }
       const delay=item.paragraphEnd?speechSettings.paragraphPause:speechSettings.sentencePause;
       job.timer=setTimeout(step,(item.pause??delay)*1000);
     };

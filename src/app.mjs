@@ -6,6 +6,7 @@ import {setupTools, pronunciation} from './speech/tools.mjs';
 import {setupDecoration} from './sakura.mjs';
 import {setupKeyboard} from './keyboard.mjs';
 import {setupTegaki} from './tegaki.mjs';
+import {setupKanji} from './kanji.mjs';
 import {setupMinna} from './minna.mjs';
 import {versionHistory,showVersion,showWhatsNew} from './version.mjs';
 import {generateCards} from './generate.mjs';
@@ -190,8 +191,10 @@ function listeningPage() {
 }
 const toolsPage=()=>page==='tts'||page==='stt'||page==='dictation';
 const base=document.documentElement.dataset.base??'';
-const routes={tts:'/speak',stt:'/listen',keyboard:'/keyboard',tegaki:'/ru/japanese/tegaki',minna:'/minna',versions:'/versions'};
-const routedPage=()=>Object.keys(routes).find(key=>base+routes[key]===globalThis.location?.pathname.replace(/\/$/u,''))??'home';
+const routes={tts:'/speak',stt:'/listen',keyboard:'/keyboard',tegaki:'/ru/japanese/tegaki',kanji:'/kanji',minna:'/minna',versions:'/versions'};
+const routePath=()=>location.pathname.replace(/\/$/u,'');
+const kanjiRoute=()=>routePath().slice((base+routes.kanji+'/').length);
+const routedPage=()=>routePath().startsWith(base+routes.kanji+'/')?'kanji':Object.keys(routes).find(key=>base+routes[key]===routePath())??'home';
 function render(focus=false) {
   document.documentElement.dataset.theme=library.theme;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -201,6 +204,12 @@ function render(focus=false) {
   if(page==='dictation')return;
   if(page==='keyboard')keyboard.mount();
   else if(page==='tegaki')tegaki.mount();
+  else if(page==='kanji'){
+    let sign;
+    try{sign=decodeURIComponent(kanjiRoute());}catch{sign=kanjiRoute();}
+    const group=/^#kanji-strokes-(\d+)$/u.exec(location.hash)?.[1];
+    void kanji.mount(sign,group,focus);return;
+  }
   else if(page==='minna'){minna.stop();void minna.mount();}
   else if(page==='versions')app.innerHTML=versionHistory();
   else if(toolsPage())tools.mount(page);
@@ -214,9 +223,10 @@ function results() {
   const area=document.querySelector('#results');
   if (area) area.innerHTML=page==='home'?homeResults():cardResults();
 }
-function go(next,id=deckId,updateHistory=true) {
+function go(next,id=deckId,updateHistory=true,detail='') {
   if(page==='minna')minna.stop();
   if(page==='tegaki')tegaki.leave();
+  if(page==='kanji')kanji.leave();
   if(toolsPage())tools.leave();
   document.querySelector('.speech-nav details[open]')?.removeAttribute('open');
   stopRecognition({immediate:true});
@@ -226,8 +236,9 @@ function go(next,id=deckId,updateHistory=true) {
     selected=new Set();filter='Все';query='';openCards.clear();
   }
   deckId=id;page=next;
-  const path=base+(routes[next]??'/');
-  if(updateHistory&&globalThis.location&&globalThis.history&&location.protocol!=='file:'&&location.pathname.replace(/\/$/u,'')!==path.replace(/\/$/u,''))history.pushState(null,'',path);
+  const path=base+(routes[next]??'/')+detail;
+  const currentPath=routePath()+(next==='kanji'?location.hash:'');
+  if(updateHistory&&location.protocol!=='file:'&&currentPath!==path.replace(/\/$/u,''))history.pushState(null,'',path);
   if (next==='listen') listen={index:0,mode:deck().settings.translation?'translation':'full',playing:false};
   render(true);window.scrollTo(0,0);
 }
@@ -486,6 +497,7 @@ const tools=setupTools({
 });
 const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text)});
 const tegaki=setupTegaki(app,{notify,base,listen:text=>tools.transcribe(text,null,true)});
+const kanji=setupKanji(app,{base,open:(sign,group)=>go('kanji',deckId,true,sign?'/'+encodeURIComponent(sign):group?'#kanji-strokes-'+group:'')});
 const minna=setupMinna(app);
 const firstCard=id=>deckCards(id).find(c=>!c.draft&&c.example);
 function exampleTool(c){
@@ -506,7 +518,7 @@ function leaveStudy(next,id=deckId) {
 const actions={
   home:()=>leaveStudy('home',null),theme:()=>{library.theme=library.theme==='light'?'dark':'light';changed();render();},
   deck:id=>go('deck',id),study:id=>go('study-setup',id),listen:id=>go('listen',id),start,
-  tts:()=>go('tts'),stt:()=>go('stt'),keyboard:()=>go('keyboard'),tegaki:()=>go('tegaki'),minna:()=>go('minna'),
+  tts:()=>go('tts'),stt:()=>go('stt'),keyboard:()=>go('keyboard'),tegaki:()=>go('tegaki'),kanji:()=>go('kanji'),minna:()=>go('minna'),
   versions:()=>go('versions'),
   'example-tool':id=>exampleTool(card(id)),
   pronounce:id=>practiceTool(card(id),'pronounce'),

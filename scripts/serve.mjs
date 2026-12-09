@@ -24,6 +24,7 @@ createServer(async (req,res)=>{
       return;
     }
     let path=decodeURIComponent(url.pathname);
+    if(/^\/kanji\/[^/]+\/?$/u.test(path)&&!extname(path))path='/kanji/';
     if(!extname(path))path=path.replace(/\/$/u,'')+'/index.html';
     const file=resolve(root,'.'+path);
     const location=relative(root,file);

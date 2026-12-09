@@ -1,9 +1,9 @@
 const groups=[
   ['Звуки японского, отсутствующие в русском',[
-    ['ふ [ɸɯ]','Сблизьте губы и мягко выдохните. Для [ɸ] работают обе губы. Русские «ф» с касанием зубов и «х» звучат иначе.',[['富士山','ふじさん'],['普通','ふつう'],['夫婦','ふうふ']]],
+    ['ふ — «фу»','Сблизьте губы и мягко выдохните. Для [ɸ] работают обе губы. Русские «ф» с касанием зубов и «х» звучат иначе.',[['富士山','ふじさん'],['普通','ふつう'],['夫婦','ふうふ']]],
     ['Долгие гласные [ː]','Долгая гласная занимает два такта. От её длительности может зависеть значение: おばさん означает «тётя», おばあさん — «бабушка».',[['おばあさん'],['くうき'],['とうきょう']]],
     ['Ряд ら [ɾ]','Один раз легко коснитесь языком бугорка за верхними зубами. В русском «р» язык может вибрировать, а в «л» воздух проходит по его бокам.',[['旅行','りょこう'],['来る','くる'],['空','そら']]],
-    ['う [ɯ]','Произнесите звук, близкий к «у», сохраняя губы расслабленными. Японское う обычно менее округлённое, чем русское «у».',[['歌','うた'],['靴','くつ'],['国','くに']]]
+    ['う — «у»','Произнесите звук, близкий к «у», сохраняя губы расслабленными. Японское う обычно менее округлённое, чем русское «у».',[['歌','うた'],['靴','くつ'],['国','くに']]]
   ]],
   ['Японские слова, которые сбивают с толку',[
     ['', 'В начале слова мягко выдохните между губами. В середине сделайте одно короткое касание языка для ろ.',[['風呂','ふろ']]],
@@ -33,10 +33,13 @@ const speaker='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" strok
 export function listeningNotes(){
   return '<div class="listening-notes">'+groups.map(([title,cards],group)=>{
     const id='listening-notes-'+group;
-    return '<section aria-labelledby="'+id+'"><h2 id="'+id+'">'+title+'</h2><ul class="listening-notes-grid">'+cards.map(([heading,description,examples])=>
-      '<li>'+(heading?'<h3>'+heading+'</h3>':'')+'<div class="listening-notes-words">'+examples.map(([word,reading=word])=>
+    const items=cards.map(([heading,description,examples])=>{
+      const paragraph='<p>'+description+'</p>';
+      const words='<div class="listening-notes-words">'+examples.map(([word,reading=word])=>
         '<button type="button" data-tool="say-example" data-reading="'+reading+'" aria-label="Прослушать '+word+'"><span lang="ja">'+word+'</span>'+speaker+'</button>'
-      ).join('')+'</div><p>'+description+'</p></li>'
-    ).join('')+'</ul></section>';
+      ).join('')+'</div>';
+      return '<li>'+(heading?'<h3>'+heading+'</h3>'+paragraph+words:words+paragraph)+'</li>';
+    }).join('');
+    return '<section aria-labelledby="'+id+'"><h2 id="'+id+'">'+title+'</h2><ul class="listening-notes-grid">'+items+'</ul></section>';
   }).join('')+'</div>';
 }

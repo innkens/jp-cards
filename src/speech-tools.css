@@ -49,6 +49,7 @@
   background: var(--paper);
 }
 .listening-notes li p { margin: .65rem 0 0; }
+.listening-notes li p + .listening-notes-words { margin-top: .65rem; }
 .listening-notes-words { display: flex; flex-wrap: wrap; gap: .45rem; }
 .listening-notes-words button {
   display: inline-flex;

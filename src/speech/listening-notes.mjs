@@ -2,7 +2,7 @@ const groups=[
   ['Звуки японского, отсутствующие в русском',[
     ['ふ — «фу»','Сблизьте губы и мягко выдохните. Для [ɸ] работают обе губы. Русские «ф» с касанием зубов и «х» звучат иначе.',[['富士山','ふじさん'],['普通','ふつう'],['夫婦','ふうふ']]],
     ['Долгие гласные [ː]','Долгая гласная занимает два такта. От её длительности может зависеть значение: おばさん означает «тётя», おばあさん — «бабушка».',[['おばあさん'],['くうき'],['とうきょう']]],
-    ['Ряд ら [ɾ]','Один раз легко коснитесь языком бугорка за верхними зубами. В русском «р» язык может вибрировать, а в «л» воздух проходит по его бокам.',[['旅行','りょこう'],['来る','くる'],['空','そら']]],
+    ['Ряд ら — «ра»','Один раз легко коснитесь языком бугорка за верхними зубами. В русском «р» язык может вибрировать, а в «л» воздух проходит по его бокам.',[['旅行','りょこう'],['来る','くる','る'],['空','そら']]],
     ['う — «у»','Произнесите звук, близкий к «у», сохраняя губы расслабленными. Японское う обычно менее округлённое, чем русское «у».',[['歌','うた'],['靴','くつ'],['国','くに']]]
   ]],
   ['Японские слова, которые сбивают с толку',[
@@ -35,9 +35,9 @@ export function listeningNotes(){
     const id='listening-notes-'+group;
     const items=cards.map(([heading,description,examples])=>{
       const paragraph='<p>'+description+'</p>';
-      const words='<div class="listening-notes-words">'+examples.map(([word,reading=word])=>{
-        const furigana=group===1&&reading!==word;
-        const display=furigana?'<ruby>'+word+'<rt>'+reading+'</rt></ruby>':word;
+      const words='<div class="listening-notes-words">'+examples.map(([word,reading=word,suffix=''])=>{
+        const furigana=reading!==word;
+        const display=furigana?'<ruby>'+word.slice(0,word.length-suffix.length)+'<rt>'+reading.slice(0,reading.length-suffix.length)+'</rt></ruby>'+suffix:word;
         const name='Прослушать '+word+(furigana?' ('+reading+')':'');
         return '<button type="button" data-tool="say-example" data-reading="'+reading+'" aria-label="'+name+'"><span lang="ja">'+display+'</span>'+speaker+'</button>';
       }).join('')+'</div>';

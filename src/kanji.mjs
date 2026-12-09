@@ -67,7 +67,7 @@ export function setupKanji(app,{base,open}){
     return '<nav class="row kanji-back">'+link('','К каталогу')+'</nav>'
       +'<div class="kanji-card"><section class="panel kanji-details"><h1 lang="ja">'+sign+'</h1>'
       +'<div class="row"><span class="badge">Черт: '+card.count+'</span>'+(card.joyo?'<span class="badge" lang="ja">常用漢字</span>':'')+'</div>'
-      +'<dl><dt>Unicode</dt><dd>'+unicodeKanji(sign)+'</dd>'
+      +'<dl><div hidden><dt>Unicode</dt><dd>'+unicodeKanji(sign)+'</dd></div>'
       +'<dt>Онъёми</dt><dd lang="ja">'+escape(card.on.join('、')||'—')+'</dd>'
       +'<dt>Кунъёми</dt><dd lang="ja">'+escape(card.kun.join('、')||'—')+'</dd>'
       +'<dt>Значение</dt><dd data-kanji-meaning>'+escape(meaningsRu||'Русское значение пока не добавлено.')+'</dd></dl>'

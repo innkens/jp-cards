@@ -530,12 +530,15 @@ const actions={
       const title=form.get('title').trim();if(!title) throw Error('Введите название.');d.title=title;commitDialog();
     });
   },
-  menu:id=>openDialog('Действия колоды','<div class="row">'+tag('Настройки','settings',id,'','type="button"')
-    +tag('Переименовать','rename',id,'','type="button"')+tag('Скачать CSV','csv',id,'','type="button"')
-    +tag('Удалить','remove',id,'danger','type="button"')+'</div><h3 class="section">Настройки воспроизведения</h3>'
-    +pronunciation().replace(/data-speech-setting="([^"]+)"/gu,'name="$1" data-speech-setting="$1"')+buttons(),data=>{
+  menu:id=>openDialog('Действия колоды','<div class="row">'+tag('Переименовать','rename',id,'','type="button"')
+    +tag('Общие настройки','settings',id,'','type="button"')
+    +tag('Настройки воспроизведения','playback-settings',id,'','type="button"')
+    +tag('Скачать CSV','csv',id,'','type="button"')
+    +tag('Удалить колоду','remove',id,'danger','type="button"')+'</div>',()=>{}),
+  'playback-settings':id=>openDialog('Настройки воспроизведения',
+    pronunciation().replace(/data-speech-setting="([^"]+)"/gu,'name="$1" data-speech-setting="$1"')+buttons(),data=>{
       saveSpeech({...Object.fromEntries(data),highlight:data.has('highlight'),scroll:data.has('scroll')});
-      dialog.close();
+      actions.menu(id);
     }),
   remove:id=>removeDeck(library.decks.find(d=>d.id===id)),
   close:()=>dismissForm?.(),add:id=>addWords(id),manual:id=>{if(id!==deckId) go('deck',id);editCard();},edit:id=>editCard(card(id)),

@@ -24,7 +24,7 @@ for(const [source,target] of [['build/kuromoji.js','kuromoji.js'],['dict/','dict
 const html=await readFile(new URL('src/index.html',root),'utf8');
 const page=html.replace('<html lang="ru">','<html lang="ru" data-base="'+base+'">')
   .replace(/\b(href|src)="\/(?!\/)/gu,'$1="'+base+'/');
-for (const route of ['','speak','listen','keyboard','minna','versions','ru/japanese/tegaki']) {
+for (const route of ['','speak','listen','keyboard','minna','versions','ru/japanese/tegaki','kanji']) {
   const directory=new URL(route?route+'/':'.',output);
   await mkdir(directory,{recursive:true});
   await writeFile(new URL('index.html',directory),page);

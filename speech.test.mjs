@@ -6,6 +6,8 @@ import {migrate} from './dist/core.mjs';
 import {annotate} from './dist/speech/furigana.mjs';
 import kuromoji from 'kuromoji';
 import {fileURLToPath} from 'node:url';
+import {readFile} from 'node:fs/promises';
+import {kanjiQuery,unicodeKanji} from './dist/kanji.mjs';
 import {recognizeTegaki} from './server/tegaki.mjs';
 import {fallbackCard} from './dist/card-fallback.mjs';
 
@@ -190,6 +192,21 @@ test('card creation saves ready entries and editable drafts without a language m
     assert.equal(rows[1].level,'N4');
     assert.equal(rows[1].draft,true);
   }finally{globalThis.LanguageModel=model;}
+});
+test('kanji catalog groups real strokes and accepts only one known Japanese sign',async()=>{
+  const data=async name=>JSON.parse(await readFile(new URL('./dist/kanji-data/'+name+'.json',import.meta.url),'utf8'));
+  const groups=await data('catalog');
+  const known=new Set(Array.from(Object.values(groups).join('')));
+  assert.deepEqual(kanjiQuery(' 日 ',known),{sign:'日'});
+  for(const invalid of ['', '日文','あ','𠮷'])assert.ok(kanjiQuery(invalid,known).message);
+  assert.equal(unicodeKanji('日'),'U+65E5');
+  for(const [sign,count] of [['日',4],['文',4],['三',3]]){
+    const card=(await data((sign.codePointAt(0)>>8).toString(16)))[sign];
+    assert.equal(card.strokes.length,count);
+    assert.equal(card.count,count);
+    assert.ok(groups[count].includes(sign));
+  }
+  assert.equal((await data('200'))['𠀋'].strokes,undefined);
 });
 test('pronunciation scores survive loading without affecting intervals',()=>{
   const restored=migrate({decks:[{id:'d',title:'Тест'}],cards:[{...demo[0],id:'c',deckId:'d',bestSpeechScore:0.9,speechAttempts:2,interval:8,reps:2}]});

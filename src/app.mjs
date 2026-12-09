@@ -140,8 +140,8 @@ function deckPage() {
   const d=deck(), cards=deckCards();
   return tag('К колодам','home','','bare')+'<div class="row between section"><h1>'+esc(d.title)+'</h1>'+tag('Переименовать','rename',d.id,'bare')+'</div>'
     +'<div class="row">'+levelBadge(d.level)+'<span class="muted">Всего '+cards.length+' · новых '+count(cards,isNew)+' · к повторению '+count(cards,c=>due(c))+' · выучено '+count(cards,learned)+'</span></div><p class="muted">'+levelsText(cards)+'</p>'
-    +'<div class="row toolbar">'+tag('Учить','study',d.id,'primary')+tag('Слушать','listen',d.id)+tag('Добавить слова','add',d.id)+tag('Скачать CSV','csv',d.id)+tag('…','menu',d.id,'','aria-label="Действия колоды"')+'</div>'
-    +pronunciation()+'<div class="row section">'+tag('Проверить фуригану N5–N3','audit-ruby')+(cards.some(c=>!c.draft&&c.example)?tag('Диктант','dictate',d.id):'')+'</div>'
+    +'<div class="row toolbar">'+tag('Учить','study',d.id,'primary')+tag('Слушать','listen',d.id)+tag('Добавить слова','add',d.id)+tag('…','menu',d.id,'','aria-label="Действия колоды"')+'</div>'
+    +pronunciation()+(cards.some(c=>!c.draft&&c.example)?'<div class="row section">'+tag('Диктант','dictate',d.id)+'</div>':'')
     +'<div class="row"><input type="search" id="card-search" aria-label="Поиск по карточкам" placeholder="Слово, чтение или перевод" value="'+esc(query)+'">'
     +select('Статус',['Все','Новые','К повторению','Выучено'].map(x=>[x,x]),filter)+'</div>'+chips()+'<div id="results">'+cardResults()+'</div>';
 }
@@ -307,14 +307,6 @@ function removeDeck(d) {
   });
 }
 const labels={word:'Слово с фуриганой',reading:'Чтение каной',level:'Уровень JLPT',partOfSpeech:'Часть речи',explanation:'Японское объяснение с фуриганой',explanationKana:'Объяснение каной, частицы отделяйте пробелами',explanationTranslation:'Перевод объяснения',example:'Пример с фуриганой и **выделенным словом**',exampleTranslation:'Перевод примера'};
-function auditRuby() {
-  const cards=deckCards().filter(c=>['N5','N4','N3'].includes(c.level));
-  const issues=cards.map(c=>({c,missing:core.rubyFields.filter(field=>core.missingRuby(c[field]))})).filter(item=>item.missing.length);
-  const summary=cards.length?'Проверено карточек · '+cards.length+' · с пропусками · '+issues.length:'В этой колоде нет карточек уровней N5–N3.';
-  const names={word:'слово',explanation:'объяснение',example:'пример'};
-  const list=issues.length?'<ul>'+issues.map(({c,missing})=>'<li>'+ruby(c.word)+' · '+esc(c.level)+' · '+missing.map(field=>names[field]).join(', ')+' '+tag('Исправить','edit',c.id,'','type="button"')+'</li>').join('')+'</ul>':'';
-  openDialog('Проверка фуриганы N5–N3','<p>'+esc(summary)+'</p>'+list+'<p class="muted">Проверка ищет кандзи без разметки чтения в словах, объяснениях и примерах.</p>'+tag('Готово','close','','primary','type="button"'),()=>{});
-}
 function editCard(existing) {
   const row=existing??{level:deck().level==='mixed'?'N5':deck().level};
   const body=fields.map((field,i)=>'<label class="field">'+esc(labels[field])+(field==='level'?select('level',levelOptions,row.level):i>=4?'<textarea name="'+field+'" required>'+esc(row[field])+'</textarea>':'<input name="'+field+'" value="'+esc(row[field])+'" required>')+'</label>').join('');
@@ -505,8 +497,8 @@ const actions={
     });
   },
   menu:id=>openDialog('Действия колоды','<div class="row">'+tag('Настройки','settings',id,'','type="button"')
-    +tag('Переименовать','rename',id,'','type="button"')+tag('Импорт','import','','','type="button"')
-    +tag('Экспорт','export','','','type="button"')+tag('Удалить','remove',id,'danger','type="button"')+'</div>',()=>{}),
+    +tag('Переименовать','rename',id,'','type="button"')+tag('Скачать CSV','csv',id,'','type="button"')
+    +tag('Удалить','remove',id,'danger','type="button"')+'</div>',()=>{}),
   remove:id=>removeDeck(library.decks.find(d=>d.id===id)),
   close:()=>dismissForm?.(),add:id=>addWords(id),manual:id=>{if(id!==deckId) go('deck',id);editCard();},edit:id=>editCard(card(id)),
   'cancel-generation':()=>generation?.abort(),
@@ -516,7 +508,6 @@ const actions={
   reset:id=>confirm('Сбросить прогресс?',clean(card(id).word),()=>{
     Object.assign(card(id),core.initialProgress);changed();render();notify('Прогресс сброшен');
   },'Сбросить'),
-  export:()=>download('japanese-library-'+stamp(Date.now())+'.json',JSON.stringify(library,null,2),'application/json'),
   import:()=>{if(dialog.open)dialog.close();document.querySelector('#import-file').click();},csv:exportCsv,
   level:id=>{
     pauseSequence();
@@ -538,7 +529,6 @@ const actions={
   },
   exit:()=>page==='study'&&session.queue.length?confirm('Выйти из подхода?','Выставленные оценки уже сохранены.',()=>go('deck'),'Выйти'):go('deck'),
   reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=grade]')?.focus();},
-  'audit-ruby':auditRuby,
   grade:id=>grade(Number(id)),play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
 };
 document.addEventListener('click',event=>{

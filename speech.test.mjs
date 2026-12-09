@@ -7,6 +7,7 @@ import {annotate} from './dist/speech/furigana.mjs';
 import kuromoji from 'kuromoji';
 import {fileURLToPath} from 'node:url';
 import {recognizeTegaki} from './server/tegaki.mjs';
+import {fallbackCard} from './dist/card-fallback.mjs';
 
 const utterances=[];
 globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
@@ -164,6 +165,22 @@ test('generation honors the learner-selected level and retains automatic mode',a
       assert.equal(error,null);assert.equal(card.level,expected);
     });
   }
+});
+test('card creation saves ready entries and editable drafts without a language model',async()=>{
+  const model=globalThis.LanguageModel;
+  globalThis.LanguageModel={availability:async()=> 'unavailable'};
+  const rows=[];
+  try{
+    await generateCards(['学校','カメラ'], 'N4', new AbortController().signal,(row,word,error)=>{
+      assert.equal(error,null);rows.push(row);
+    },fallbackCard);
+    assert.equal(rows[0].word,'{学校|がっこう}');
+    assert.equal(rows[0].level,'N4');
+    assert.equal(rows[1].word,'カメラ');
+    assert.equal(rows[1].reading,'かめら');
+    assert.equal(rows[1].level,'N4');
+    assert.equal(rows[1].draft,true);
+  }finally{globalThis.LanguageModel=model;}
 });
 test('pronunciation scores survive loading without affecting intervals',()=>{
   const restored=migrate({decks:[{id:'d',title:'Тест'}],cards:[{...demo[0],id:'c',deckId:'d',bestSpeechScore:0.9,speechAttempts:2,interval:8,reps:2}]});

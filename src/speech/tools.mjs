@@ -3,6 +3,7 @@ import * as tts from './tts.mjs';
 import * as stt from './stt.mjs';
 import {kanaRows,kanaPunctuation,kana} from '../keyboard.mjs';
 import {pronunciationGuide} from './pronunciation-guide.mjs';
+import {listeningNotes} from './listening-notes.mjs';
 import {hasKanji,readings} from './furigana.mjs';
 
 const ttsKey='jp-speech.tts.v1',sttKey='jp-speech.stt.v1';
@@ -132,7 +133,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       +'<details class="full-speech"><summary>Дополнительные настройки</summary><div class="pronunciation">'+slider('pitch')+slider('volume')+'</div>'
       +[['highlight','Подсветка'],['scroll','Автопрокрутка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
       +'</details><small>Голос браузера воспроизводится в реальном времени. Для сохранения в MP3 или WAV нужен отдельный синтезатор.</small></section>'
-      +'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'+pronunciationGuide();
+      +'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'+pronunciationGuide()+listeningNotes();
     paintKeyboard();
     paintTranslationStatus();
     updateTts();

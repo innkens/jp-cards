@@ -1,3 +1,6 @@
+import {matchInk} from './tegaki-shape.mjs';
+import {templates} from './tegaki-templates.mjs';
+
 const upstreams=['https://inputtools.google.com/request','https://www.google.com/inputtools/request'];
 const japanese=/^(?:\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|ー)$/u;
 const maxBodyBytes=256*1024;
@@ -38,7 +41,7 @@ function validDrawing(drawing){
   return true;
 }
 
-export async function recognizeTegaki(request,fetchUpstream=fetch){
+export async function recognizeTegaki(request,fetchUpstream=(...args)=>globalThis.fetch(...args)){
   if(request.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST'}});
   const origin=request.headers.get('Origin');
   if(origin&&origin!==new URL(request.url).origin)return reply([],403);
@@ -53,7 +56,7 @@ export async function recognizeTegaki(request,fetchUpstream=fetch){
   });
   for(const endpoint of upstreams){
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),3800);
+    const timeout=setTimeout(()=>controller.abort(),1000);
     try{
       const response=await fetchUpstream(endpoint+'?itc=ja-t-i0-handwrit&app=demopage',{
         method:'POST',headers:{'Content-Type':'application/json'},body,redirect:'error',signal:controller.signal
@@ -63,9 +66,9 @@ export async function recognizeTegaki(request,fetchUpstream=fetch){
       if(result?.[0]!=='SUCCESS'){console.warn('Tegaki upstream rejected request');continue;}
       const candidates=result[1]?.[0]?.[1];
       const signs=Array.isArray(candidates)?candidates.filter(sign=>typeof sign==='string'&&japanese.test(sign)):[];
-      return reply([...new Set(signs)].slice(0,5));
+      if(signs.length)return reply([...new Set(signs)].slice(0,5));
     }catch(error){console.warn('Tegaki upstream unavailable:',error?.name??'Error');}
     finally{clearTimeout(timeout);}
   }
-  return reply([],502);
+  return reply(matchInk(strokes,templates));
 }

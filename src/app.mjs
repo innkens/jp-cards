@@ -124,7 +124,7 @@ function home() {
   return '<div class="home-brand"><p lang="ja">おはよう</p><h1>Охаёшечки</h1><p class="muted">Тетрадь японского языка</p></div>'
     +'<div class="row between"><div><h2>Мои колоды</h2><p class="muted">К повторению сегодня '+count(library.cards,c=>due(c))+' · выучено '+count(library.cards,learned)+' · серия '+streak()+' дн.</p></div></div>'
     +(loadError?'<p class="error">'+esc(loadError)+'</p>':'')
-    +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+tag('Импорт','import')+'</div>'
+    +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+'</div>'
     +'<div class="row toolbar"><input type="search" id="deck-search" value="'+esc(deckQuery)+'" placeholder="Поиск по названию" aria-label="Поиск по названию колоды">'
     +select('Сортировка',[['new','Сначала новые'],['title','По названию'],['due','По количеству к повторению']],sort)+'</div><div id="results">'+homeResults()+'</div>';
 }

@@ -66,6 +66,14 @@ test('Japanese reading pauses between lines and can loop or repeat one sentence'
     assert.equal(tts.speechState(),'idle');
   }finally{tts.stopSpeech();}
 });
+test('Japanese pronunciation can use a rate below half speed',()=>{
+  const previous=tts.speechSettings.rate;
+  try{
+    tts.configure({rate:0.1});
+    tts.playQueue([{text:'ゆっくり',lang:'ja-JP'}]);
+    assert.equal(utterances.at(-1).rate,0.2);
+  }finally{tts.stopSpeech();tts.configure({rate:previous});}
+});
 test('Japanese synthesis prefers enhanced Japanese voices over legacy system voices',()=>{
   const legacy={name:'Microsoft Haruka Desktop',lang:'ja-JP',voiceURI:'legacy',localService:true};
   const natural={name:'Microsoft Nanami Online (Natural)',lang:'ja-JP',voiceURI:'natural',localService:false};

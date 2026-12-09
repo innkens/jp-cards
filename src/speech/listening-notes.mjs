@@ -35,9 +35,12 @@ export function listeningNotes(){
     const id='listening-notes-'+group;
     const items=cards.map(([heading,description,examples])=>{
       const paragraph='<p>'+description+'</p>';
-      const words='<div class="listening-notes-words">'+examples.map(([word,reading=word])=>
-        '<button type="button" data-tool="say-example" data-reading="'+reading+'" aria-label="Прослушать '+word+'"><span lang="ja">'+word+'</span>'+speaker+'</button>'
-      ).join('')+'</div>';
+      const words='<div class="listening-notes-words">'+examples.map(([word,reading=word])=>{
+        const furigana=group===1&&reading!==word;
+        const display=furigana?'<ruby>'+word+'<rt>'+reading+'</rt></ruby>':word;
+        const name='Прослушать '+word+(furigana?' ('+reading+')':'');
+        return '<button type="button" data-tool="say-example" data-reading="'+reading+'" aria-label="'+name+'"><span lang="ja">'+display+'</span>'+speaker+'</button>';
+      }).join('')+'</div>';
       return '<li>'+(heading?'<h3>'+heading+'</h3>'+paragraph+words:words+paragraph)+'</li>';
     }).join('');
     return '<section aria-labelledby="'+id+'"><h2 id="'+id+'">'+title+'</h2><ul class="listening-notes-grid">'+items+'</ul></section>';

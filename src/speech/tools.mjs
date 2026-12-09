@@ -29,7 +29,7 @@ const e=value=>String(value??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;'
 const button=(label,id,extra='')=>'<button type="button" data-tool="'+id+'" '+extra+'>'+label+'</button>';
 const format=value=>Number(value).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
 const rangeLabels={rate:'Скорость · японский',rateRu:'Скорость · русский',pitch:'Тон',volume:'Громкость',sentencePause:'Пауза между предложениями/строками',paragraphPause:'Пауза между абзацами'};
-const ranges={rate:[0.5,2,0.1,'×'],rateRu:[0.5,2,0.1,'×'],pitch:[0.5,2,0.1,''],volume:[0,1,0.1,''],sentencePause:[0,2,0.1,' с'],paragraphPause:[0,3,0.1,' с']};
+const ranges={rate:[tts.japaneseRateMinimum,2,0.1,'×'],rateRu:[0.5,2,0.1,'×'],pitch:[0.5,2,0.1,''],volume:[0,1,0.1,''],sentencePause:[0,2,0.1,' с'],paragraphPause:[0,3,0.1,' с']};
 const outputValue=(name,value)=>format(value)+ranges[name][3];
 function slider(name){
   const [min,max,step]=ranges[name], value=tts.speechSettings[name];

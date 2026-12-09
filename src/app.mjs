@@ -154,13 +154,14 @@ function cardResults() {
     +(c.draft?'<p class="muted">Добавьте чтение, объяснение и пример, чтобы учить эту карточку.</p>':answer(c))+'<div class="row">'+tag(c.draft?'Заполнить карточку':'Редактировать','edit',c.id)+tag('Сбросить прогресс','reset',c.id)+tag('Удалить','remove-card',c.id,'danger')+'</div><p class="muted">Следующее повторение · '+(c.dueAt===null?'ещё не назначено':dateLabel(c.dueAt))+'</p></details>').join('')+'</div>';
 }
 function sessionPage() {
+  const homeLink='<a class="brand" href="'+base+'/" data-action="home"><span class="brand-title">Тетрадь японского</span></a>';
   if (page==='result') {
     const done=session.log.filter(x=>x.grade!==0), strong=done.filter(x=>x.grade>=2);
     const per=levels.map(l=>[l,count(done,x=>x.level===l)]).filter(([,n])=>n).map(([l,n])=>l+' '+n).join(' · ');
     const accuracy=session.log.length?Math.round(strong.length/session.log.length*100):0;
-    return '<div class="study panel"><h1>Итоги подхода</h1><p>Пройдено '+done.length+' · выучено уверенно '+strong.length+' · осталось на сегодня '+reviewable().length+'</p><p>Точность '+accuracy+'% · '+esc(per||'Нет оценок')+'</p><div class="row">'+tag('Ещё подход','start',deckId,'primary')+tag('К колодам','home')+'</div></div>';
+    return '<div class="study"><nav class="row">'+homeLink+'</nav><div class="panel"><h1>Итоги подхода</h1><p>Пройдено '+done.length+' · выучено уверенно '+strong.length+' · осталось на сегодня '+reviewable().length+'</p><p>Точность '+accuracy+'% · '+esc(per||'Нет оценок')+'</p><div class="row">'+tag('Ещё подход','start',deckId,'primary')+tag('К колодам','home')+'</div></div></div>';
   }
-  const exit='<nav class="row between">'+tag('Выйти','exit','','bare')+'</nav>';
+  const exit='<nav class="row between">'+homeLink+tag('Выйти','exit','','bare')+'</nav>';
   if (page==='study-setup') {
     const n=reviewable().length;
     return '<div class="study">'+exit+'<div class="panel"><h1>Учить</h1><p class="muted">'+esc(deck().title)+'</p>'+chips()
@@ -481,8 +482,14 @@ function practiceTool(c,kind){
   go('dictation',c.deckId);
   tools.practice(c,kind,previous);
 }
+function leaveStudy(next,id=deckId) {
+  const navigate=()=>go(next,id);
+  if(page==='study'&&session.queue.length){
+    confirm('Выйти из подхода?','Выставленные оценки уже сохранены.',navigate,'Выйти');
+  }else navigate();
+}
 const actions={
-  home:()=>go('home',null),theme:()=>{library.theme=library.theme==='light'?'dark':'light';changed();render();},
+  home:()=>leaveStudy('home',null),theme:()=>{library.theme=library.theme==='light'?'dark':'light';changed();render();},
   deck:id=>go('deck',id),study:id=>go('study-setup',id),listen:id=>go('listen',id),start,
   tts:()=>go('tts'),stt:()=>go('stt'),keyboard:()=>go('keyboard'),minna:()=>go('minna'),
   versions:()=>go('versions'),
@@ -527,7 +534,7 @@ const actions={
       if(speechSettings.highlight)lines[index]?.classList.add('reading-now');
     },onFinish:clearHighlight});
   },
-  exit:()=>page==='study'&&session.queue.length?confirm('Выйти из подхода?','Выставленные оценки уже сохранены.',()=>go('deck'),'Выйти'):go('deck'),
+  exit:()=>leaveStudy('deck'),
   reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=grade]')?.focus();},
   grade:id=>grade(Number(id)),play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
 };

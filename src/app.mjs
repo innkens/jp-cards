@@ -155,7 +155,7 @@ function cardResults() {
     +(c.draft?'<p class="muted">Добавьте чтение, объяснение и пример, чтобы учить эту карточку.</p>':answer(c))+'<div class="row">'+tag(c.draft?'Заполнить карточку':'Редактировать','edit',c.id)+tag('Сбросить прогресс','reset',c.id)+tag('Удалить','remove-card',c.id,'danger')+'</div><p class="muted">Следующее повторение · '+(c.dueAt===null?'ещё не назначено':dateLabel(c.dueAt))+'</p></details>').join('')+'</div>';
 }
 function sessionPage() {
-  const homeLink='<a class="brand" href="'+base+'/" data-action="home"><span class="brand-title">Охаёшечки</span></a>';
+  const homeLink='<a class="brand" href="'+base+'/" data-action="home" aria-label="おはよう — на главную"><span class="mark" lang="ja">おはよう</span></a>';
   if (page==='result') {
     const done=session.log.filter(x=>x.grade!==0), strong=done.filter(x=>x.grade>=2);
     const per=levels.map(l=>[l,count(done,x=>x.level===l)]).filter(([,n])=>n).map(([l,n])=>l+' '+n).join(' · ');

@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {demo} from './dist/demo.mjs';
 import {generateCards} from './dist/generate.mjs';
 import {migrate} from './dist/core.mjs';
+import {annotate} from './dist/speech/furigana.mjs';
+import kuromoji from 'kuromoji';
+import {fileURLToPath} from 'node:url';
 
 const utterances=[];
 globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
-globalThis.speechSynthesis={getVoices:()=>[],addEventListener(){},cancel(){},pause(){},resume(){},speak(value){utterances.push(value);}};
+let availableVoices=[];
+globalThis.speechSynthesis={getVoices:()=>availableVoices,addEventListener(){},cancel(){},pause(){},resume(){},speak(value){utterances.push(value);}};
 const tts=await import('./dist/speech/tts.mjs');
 const engines=[];
 globalThis.isSecureContext=true;
@@ -59,6 +63,30 @@ test('Japanese reading pauses between lines and can loop or repeat one sentence'
     utterances.at(-1).onend();
     assert.equal(tts.speechState(),'idle');
   }finally{tts.stopSpeech();}
+});
+test('Japanese synthesis prefers enhanced Japanese voices over legacy system voices',()=>{
+  const legacy={name:'Microsoft Haruka Desktop',lang:'ja-JP',voiceURI:'legacy',localService:true};
+  const natural={name:'Microsoft Nanami Online (Natural)',lang:'ja-JP',voiceURI:'natural',localService:false};
+  const english={name:'English Natural',lang:'en-US',voiceURI:'en',localService:false};
+  try{
+    availableVoices=[legacy,english,natural];
+    tts.playQueue([{text:'おはよう。'}]);
+    assert.equal(utterances.at(-1).voice,natural);
+    availableVoices=[english];
+    const total=utterances.length;
+    tts.playQueue([{text:'おはよう。'}]);
+    assert.equal(utterances.length,total);
+  }finally{availableVoices=[];tts.stopSpeech();}
+});
+test('the site dictionary annotates Japanese words and preserves kana, line breaks and emoji',async()=>{
+  const dicPath=fileURLToPath(new URL('./dist/vendor/kuromoji/dict/',import.meta.url));
+  const tokenizer=await new Promise((resolve,reject)=>kuromoji.builder({dicPath}).build((error,engine)=>error?reject(error):resolve(engine)));
+  const text='学校へ行きます。\r\n日本語を読む😊';
+  const tokens=annotate(tokenizer,text);
+  assert.equal(tokens.map(token=>token.base).join(''),text);
+  assert.ok(tokens.some(({base,reading})=>base==='学校'&&reading==='がっこう'));
+  assert.ok(tokens.some(({base,reading})=>base==='行'&&reading==='い'));
+  assert.ok(tokens.some(({base,reading})=>base==='日本語'&&reading==='にほんご'));
 });
 test('continuous recognition emits each final fragment once',()=>{
   const finals=[],updates=[];

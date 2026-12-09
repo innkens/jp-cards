@@ -9,7 +9,7 @@ if(process.argv.includes('--dev')){
   if(build.status!==0)process.exit(build.status??1);
 }
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
-const mime={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.json':'application/json','.svg':'image/svg+xml'};
+const mime={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml'};
 createServer(async (req,res)=>{
   try{
     const url=new URL(req.url??'/','http://localhost');

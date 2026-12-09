@@ -1,8 +1,9 @@
-import {clean,tokenize,missingRuby} from '../core.mjs';
+import {clean,tokenize} from '../core.mjs';
 import * as tts from './tts.mjs';
 import * as stt from './stt.mjs';
 import {kanaRows,kanaPunctuation,kana} from '../keyboard.mjs';
 import {pronunciationGuide} from './pronunciation-guide.mjs';
+import {hasKanji,readings} from './furigana.mjs';
 
 const ttsKey='jp-speech.tts.v1',sttKey='jp-speech.stt.v1';
 const examples=[
@@ -19,10 +20,10 @@ const exampleTranslations=[
 ];
 const safeHistory=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x?.text==='string'&&Number.isFinite(x.date)).slice(0,max):[];
 const previous=tts.readLocal(ttsKey,{})??{},past=tts.readLocal(sttKey,{})??{};
-const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:Boolean(previous.ruby),loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
+const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:previous.ruby!==false,loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
   showTranslation:Boolean(previous.showTranslation),translationText:typeof previous.translationText==='string'?previous.translationText:'',
-  history:safeHistory(previous.history,20),cache:Array.isArray(previous.cache)?previous.cache.filter(x=>typeof x?.hash==='string'&&typeof x?.markup==='string').slice(0,20):[]};
-const dictation={text:typeof past.text==='string'?past.text:'',history:safeHistory(past.history,10)};
+  history:safeHistory(previous.history,20)};
+const dictation={text:typeof past.text==='string'?past.text:'',history:safeHistory(past.history,10),ruby:past.ruby!==false};
 const e=value=>String(value??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,id,extra='')=>'<button type="button" data-tool="'+id+'" '+extra+'>'+label+'</button>';
 const format=value=>Number(value).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -56,7 +57,10 @@ export function pronunciation(){
     +'</details></section>';
 }
 function rubyHtml(markup){
-  return tokenize(markup).map(({base,reading,bold})=>{
+  return rubyTokens(tokenize(markup));
+}
+function rubyTokens(tokens){
+  return tokens.map(({base,reading,bold})=>{
     const text=reading?'<ruby>'+e(base)+'<rt>'+e(reading)+'</rt></ruby>':e(base);
     return bold?'<strong>'+text+'</strong>':text;
   }).join('');
@@ -70,12 +74,10 @@ function count(text){
   const words=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('ja',{granularity:'word'}).segment(text)].filter(x=>x.isWordLike).length:text.trim().split(/\s+/u).filter(Boolean).length;
   return {characters,words};
 }
-function hash(text){
-  return crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)).then(buffer=>Array.from(new Uint8Array(buffer),byte=>byte.toString(16).padStart(2,'0')).join(''));
-}
 
 export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
-  let view='', origin=null, markup='', markupText='', annotateJob=null, annotationMessage='', statisticsTimer, writeTimer;
+  let view='', origin=null, markup=[], markupText='', annotateJob=null, annotationMessage='', statisticsTimer, writeTimer;
+  let transcriptRevision=0, transcriptTimer;
   let playingText='', step=-1, boundary=null, playing='idle', itemList=[], exampleIndex=0;
   let selectedStep=0, keyboardScript='hiragana', translating=null, translationMessage='', presentedShare='', returnFocus=null;
   let mode=null,mic='idle',recordMessage='',errorCode='',timer=null,started=0,fragments=[],spoken='',interim='',target=null,result=null;
@@ -105,7 +107,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   function leave(){
     view='';origin=null;
     tts.stopSpeech();stt.stopRecognition({immediate:true});
-    clearInterval(timer);clearTimeout(statisticsTimer);annotateJob?.abort();annotateJob=null;
+    clearInterval(timer);clearTimeout(statisticsTimer);clearTimeout(transcriptTimer);transcriptRevision++;annotateJob?.abort();annotateJob=null;annotationMessage='';
     cancelTranslation();app.classList.remove('speech-fullscreen');returnFocus=null;
     persist();mode=null;target=null;result=null;
   }
@@ -250,8 +252,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   }
   function markedItems(){
     if(!voiceState.ruby||markupText!==voiceState.text)return [];
-    const parts=tts.sentences(markup);
-    return parts.length===itemList.length&&parts.every((part,i)=>clean(part.text)===itemList[i].text)?parts.map(part=>part.text):[];
+    return markup.length===itemList.length&&markup.every((part,i)=>part.map(token=>token.base).join('')===itemList[i].text)?markup:[];
   }
   function paintPreview(scrollToActive=false){
     const preview=app.querySelector('#speak-preview');
@@ -262,7 +263,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       let text;
       if(source&&mark&&boundary){
         let offset=0;
-        text=tokenize(source).map(token=>{
+        text=source.map(token=>{
           const end=offset+token.base.length;
           const start=Math.max(0,boundary.index-offset), finish=Math.min(token.base.length,boundary.index+boundary.length-offset);
           const hit=start<finish&&boundary.index<end;
@@ -273,7 +274,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
           }
           return hit?e(token.base.slice(0,start))+'<u>'+e(token.base.slice(start,finish))+'</u>'+e(token.base.slice(finish)):e(token.base);
         }).join('');
-      }else if(source)text=rubyHtml(source);
+      }else if(source)text=rubyTokens(source);
       else if(mark&&boundary){
         const {index,length}=boundary;
         text=e(item.text.slice(0,index))+'<u>'+e(item.text.slice(index,index+length))+'</u>'+e(item.text.slice(index+length));
@@ -314,7 +315,8 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(share)share.hidden=true;
     voiceState.text=text;
     annotateJob?.abort();annotateJob=null;annotationMessage='';
-    if(known){markup=known;markupText=text;}else{markup='';markupText='';}
+    markup=known?tts.sentences(known).map(item=>tokenize(item.text)):[];
+    markupText=known?text:'';
     const field=app.querySelector('#speech-draft');
     if(field&&field.value!==text)field.value=text;
     saveSoon();
@@ -328,28 +330,15 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   }
   async function requestRuby(){
     const text=voiceState.text;
-    if(!voiceState.ruby||!text.trim()||Array.from(text).length>5000||markupText===text||annotateJob)return;
+    if(!voiceState.ruby||!hasKanji(text)||Array.from(text).length>5000||markupText===text||annotateJob)return;
     const job=new AbortController();annotateJob=job;annotationMessage='Размечаем чтение…';updateTts();
-    let model;
     try{
-      const key=await hash(text);
+      const value=await readings(tts.sentences(text).map(item=>item.text));
       job.signal.throwIfAborted();
-      const cached=voiceState.cache.find(item=>item.hash===key);
-      if(cached){markup=cached.markup;markupText=text;annotationMessage='';return;}
-      if(!globalThis.LanguageModel)throw Error('Модель недоступна.');
-      const opts={expectedInputs:[{type:'text',languages:['en','ja']}],expectedOutputs:[{type:'text',languages:['ja']}]};
-      if(await LanguageModel.availability(opts)==='unavailable')throw Error('Модель недоступна.');
-      model=await LanguageModel.create({...opts,signal:job.signal});
-      const textBody=await model.prompt('Annotate every kanji group with contextual hiragana using {漢字|かんじ}. Keep the original exactly including newlines, emoji, digits and Latin letters. Return JSON only. Text: '+JSON.stringify(text),{signal:job.signal,responseConstraint:{type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false}});
-      const value=JSON.parse(textBody).text;
-      job.signal.throwIfAborted();
-      if(typeof value!=='string'||clean(value)!==text||missingRuby(value))throw Error('Некорректная разметка.');
       markup=value;markupText=text;annotationMessage='';
-      voiceState.cache.unshift({hash:key,markup:value});voiceState.cache.splice(20);persist();
     }catch{
-      if(!job.signal.aborted)annotationMessage='Фуригана недоступна. Исходный текст остаётся доступен для озвучки.';
+      if(!job.signal.aborted)annotationMessage='Не удалось загрузить словарь фуриганы.';
     }finally{
-      model?.destroy();
       if(annotateJob===job){annotateJob=null;if(view==='tts')updateTts();}
     }
   }
@@ -391,6 +380,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   function renderStt(){
     app.innerHTML='<h1>Речь в текст</h1><div class="tools-grid"><section class="panel">'+micPanel()
       +'<label class="field">Расшифровка<textarea lang="ja" id="transcript" rows="9" placeholder="Продиктуйте японский текст или введите его вручную">'+e(dictation.text)+'</textarea></label>'
+      +'<label class="check"><input type="checkbox" id="transcript-ruby" '+(dictation.ruby?'checked':'')+'> Показать с фуриганой</label><p id="transcript-ruby-status" role="status"></p><div id="transcript-reading" class="speech-preview jp transcript-reading" lang="ja" hidden></div>'
       +'<p id="transcript-stats" class="muted"></p><div class="row">'+button('Копировать','copy')+button('Очистить','stt-clear')+button('Отменить последнее','undo')+button('Вставить как карточку','make-card')+button('Озвучить','transcript-tts')+'</div>'
       +'<p class="muted section">Распознавание выполняет браузер. В Chrome звук может отправляться на серверы поставщика браузера — проверьте политику, если текст конфиденциальный.</p></section>'
       +'<section class="panel"><h2>История</h2><div id="tool-history">'+history(dictation.history)+'</div></section></div>';
@@ -402,6 +392,26 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(!node)return;
     const {characters,words}=count(transcriptNode()?.value??'');
     node.textContent=words+' слов · '+characters+' символов';
+    updateTranscriptReading();
+  }
+  function updateTranscriptReading(){
+    const output=app.querySelector('#transcript-reading'),status=app.querySelector('#transcript-ruby-status');
+    if(!output)return;
+    const revision=++transcriptRevision,text=dictation.text;
+    clearTimeout(transcriptTimer);
+    output.hidden=true;status.textContent='';
+    if(!dictation.ruby||!text.trim())return;
+    if(Array.from(text).length>5000){status.textContent='Фуригана доступна для текста до 5000 символов.';return;}
+    transcriptTimer=setTimeout(async()=>{
+      status.textContent=hasKanji(text)?'Размечаем чтение…':'';
+      try{
+        const [tokens]=await readings([text]);
+        if(revision!==transcriptRevision)return;
+        output.innerHTML=rubyTokens(tokens);output.hidden=false;status.textContent='';
+      }catch{
+        if(revision===transcriptRevision)status.textContent='Не удалось загрузить словарь. Чтобы повторить, включите фуригану ещё раз.';
+      }
+    },250);
   }
   function updateMic(){
     const status=app.querySelector('#mic-state'),control=app.querySelector('#mic-button');
@@ -578,6 +588,9 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(control.id==='transcript'&&view==='stt'){dictation.text=control.value;fragments=[];saveSoon();transcriptStats();}
   });
   app.addEventListener('change',event=>{
+    if(event.target.id==='transcript-ruby'){
+      dictation.ruby=event.target.checked;saveSoon();updateTranscriptReading();return;
+    }
     if(event.target.id!=='show-ruby')return;
     voiceState.ruby=event.target.checked;saveSoon();
     if(voiceState.ruby)requestRuby();else{annotateJob?.abort();annotateJob=null;annotationMessage='';updateTts();}

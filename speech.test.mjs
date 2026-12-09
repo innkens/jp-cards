@@ -42,6 +42,24 @@ test('one speech queue, default voice fallback and independent rates',async()=>{
   assert.equal(completed,1);
   assert.equal(tts.speechState(),'idle');
 });
+test('Japanese reading pauses between lines and can loop or repeat one sentence',()=>{
+  const items=tts.sentences('猫です。\n鳥です。');
+  try{
+    tts.playQueue(items,{loop:()=>true,pauseBetween:()=>true});
+    const first=utterances.at(-1);
+    first.onend();
+    assert.equal(tts.speechState(),'paused');
+    assert.equal(utterances.at(-1),first);
+    tts.toggleSpeech();
+    assert.equal(utterances.at(-1).text,'鳥です。');
+    utterances.at(-1).onend();
+    tts.toggleSpeech();
+    assert.equal(utterances.at(-1).text,'猫です。');
+    tts.playQueue(items,{start:1,only:true,loop:()=>true,pauseBetween:()=>true});
+    utterances.at(-1).onend();
+    assert.equal(tts.speechState(),'idle');
+  }finally{tts.stopSpeech();}
+});
 test('continuous recognition emits each final fragment once',()=>{
   const finals=[],updates=[];
   const ok=stt.record({onState(){},onFinal:value=>finals.push(value),onInterim:value=>updates.push(value),onError(){},onLevel:null});

@@ -1,13 +1,13 @@
 import {readLocal,writeLocal} from './speech/tts.mjs';
 
 const key='jp-cards.keyboard.v1';
-const rows=[
+export const kanaRows=[
   'あいうえお','かきくけこ','さしすせそ','たちつてと','なにぬねの','はひふへほ','まみむめも','や・ゆ・よ','らりるれろ','わ・・・を','ん・・・・',
   'がぎぐげご','ざじずぜぞ','だぢづでど','ばびぶべぼ','ぱぴぷぺぽ','ぁぃぅぇぉ','ゃ・ゅ・ょ','っゎゔ・・'
 ];
-const punctuation=['ー','・','、','。','？','！'];
+export const kanaPunctuation=['ー','・','、','。','？','！'];
 const escape=text=>text.replace(/[&<>"']/gu,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const kana=(char,script)=>script==='katakana'&&/^[ぁ-ゖ]$/u.test(char)?String.fromCharCode(char.charCodeAt(0)+0x60):char;
+export const kana=(char,script)=>script==='katakana'&&/^[ぁ-ゖ]$/u.test(char)?String.fromCharCode(char.charCodeAt(0)+0x60):char;
 
 export function setupKeyboard(app,{notify,send}) {
   const saved=readLocal(key,{});
@@ -20,8 +20,8 @@ export function setupKeyboard(app,{notify,send}) {
     const layout=lines=>lines.map(row=>'<div class="kana-row">'+Array.from(row,char=>char==='・'
       ?'<span aria-hidden="true"></span>'
       :keyButton(kana(char,script))).join('')+'</div>').join('');
-    app.querySelector('#kana-keys').innerHTML=layout(rows.slice(0,11));
-    app.querySelector('#kana-extra').innerHTML=layout(rows.slice(11));
+    app.querySelector('#kana-keys').innerHTML=layout(kanaRows.slice(0,11));
+    app.querySelector('#kana-extra').innerHTML=layout(kanaRows.slice(11));
   }
   function updateText(){
     text=field().value;
@@ -45,7 +45,7 @@ export function setupKeyboard(app,{notify,send}) {
       +'<div class="row section" role="group" aria-label="Азбука"><button data-keyboard-script="hiragana" aria-pressed="'+(script==='hiragana')+'">Хирагана</button><button data-keyboard-script="katakana" aria-pressed="'+(script==='katakana')+'">Катакана</button></div>'
       +'<div id="kana-keys" class="kana-grid" aria-label="Клавиши японской азбуки"></div>'
       +'<details class="section"><summary>Звонкие звуки и малые знаки</summary><div id="kana-extra" class="kana-grid"></div></details>'
-      +'<div class="row section" aria-label="Знаки и редактирование">'+punctuation.map(keyButton).join('')+'<button data-keyboard-action="space">Пробел</button><button data-keyboard-action="line">Новая строка</button><button data-keyboard-action="backspace">Стереть</button></div></section>';
+      +'<div class="row section" aria-label="Знаки и редактирование">'+kanaPunctuation.map(keyButton).join('')+'<button data-keyboard-action="space">Пробел</button><button data-keyboard-action="line">Новая строка</button><button data-keyboard-action="backspace">Стереть</button></div></section>';
     renderKeys();updateText();
   }
   app.addEventListener('input',event=>{if(event.target.id==='keyboard-text')updateText();});

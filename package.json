@@ -1,6 +1,6 @@
 {
   "name": "jp-cards",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "type": "module",
   "description": "Карточки японских слов: фуригана, JLPT, интервальное повторение, озвучка",
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "kuromoji": "^0.1.2",
+    "svg-path-properties": "2.2.0",
     "typescript": "5.9.3"
   }
 }

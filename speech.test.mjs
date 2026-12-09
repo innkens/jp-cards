@@ -149,9 +149,10 @@ test('tegaki forwards the original strokes and returns five single Japanese sign
   const empty=await recognizeTegaki(request({width:400,height:400,strokes:[]}),upstream);
   assert.equal(empty.status,400);
   assert.equal(calls,1);
-  const offline=await recognizeTegaki(request({width:400,height:400,strokes}),()=>{throw Error();});
-  assert.equal(offline.status,502);
-  assert.deepEqual(await offline.json(),[]);
+  const cross=[[[58,130,204,269,338],[181,180,181,181,179]],[[199,201,202,201,201],[66,135,202,270,340]]];
+  const offline=await recognizeTegaki(request({width:400,height:400,strokes:cross}),()=>{throw Error();});
+  assert.equal(offline.status,200);
+  assert.ok((await offline.json()).includes('十'));
 });
 test('kana comparison normalizes katakana and accepts the expected kanji',()=>{
   assert.equal(stt.compareSpeech('学校','がっこう','ガッコウ！').score,1);

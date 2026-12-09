@@ -7,6 +7,10 @@
   outline: 1px solid var(--line);
   border-radius: 10px;
   background: var(--inset);
+  background-image: linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line));
+  background-size: 1px 100%, 100% 1px;
+  background-position: center;
+  background-repeat: no-repeat;
   color: var(--ink);
   touch-action: none;
   cursor: crosshair;
@@ -15,3 +19,4 @@
 .tegaki-results { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .85rem; }
 .tegaki-results button { min-width: 2.75rem; font-size: 1.65rem; line-height: 1.25; }
 .tegaki-status:empty { display: none; }
+.tegaki-credit { display: block; margin-top: 1rem; }

@@ -13,7 +13,8 @@ export function setupTegaki(app,{notify,listen,base}){
       +'<div class="tegaki-results" aria-label="'+label.candidates+'" role="group"></div><p class="tegaki-status" role="status"></p>'
       +'<label class="field">'+label.text+'<textarea rows="3" lang="ja"></textarea></label>'
       +'<div class="row"><button class="primary" type="button" data-ink="listen">'+label.listen+'</button>'
-      +'<button type="button" data-ink="copy">'+label.copy+'</button></div></section>';
+      +'<button type="button" data-ink="copy">'+label.copy+'</button></div>'
+      +'<small class="tegaki-credit">Шаблоны штрихов: <a href="https://kanjivg.tagaini.net/">KanjiVG</a>, Ульрих Апель и соавторы, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Штрихи преобразованы в сетку точек.</small></section>';
     const panel=app.querySelector('.tegaki');
     const canvas=panel.querySelector('canvas');
     const field=panel.querySelector('textarea');
@@ -22,7 +23,7 @@ export function setupTegaki(app,{notify,listen,base}){
     const controls=Object.fromEntries([...panel.querySelectorAll('[data-ink]')].map(button=>[button.dataset.ink,button]));
     const context=canvas.getContext('2d');
     const strokes=[];
-    let side=0, pointer=null, pending=null;
+    let side=0, pointer=null, pending=null, frame=0;
     field.value=text;
 
     function updateButtons(){
@@ -31,15 +32,15 @@ export function setupTegaki(app,{notify,listen,base}){
       controls.listen.disabled=controls.copy.disabled=!text.trim();
     }
     function paint(){
-      const size=canvas.clientWidth;
-      const pixels=Math.max(1,Math.round(size*(devicePixelRatio||1)));
+      const size=canvas.getBoundingClientRect().width;
+      const pixels=Math.max(1,Math.round(size*Math.max(2,devicePixelRatio||1)));
       if(canvas.width!==pixels||canvas.height!==pixels){canvas.width=pixels;canvas.height=pixels;}
       context.setTransform(1,0,0,1,0,0);
       context.clearRect(0,0,pixels,pixels);
       if(!side||!size)return;
       const scale=pixels/side;
       context.scale(scale,scale);
-      context.lineWidth=3*side/size;
+      context.lineWidth=3.5*side/size;
       context.lineCap=context.lineJoin='round';
       context.strokeStyle=context.fillStyle=getComputedStyle(canvas).color;
       for(const [x,y] of strokes){
@@ -50,9 +51,14 @@ export function setupTegaki(app,{notify,listen,base}){
           continue;
         }
         context.moveTo(x[0],y[0]);
-        for(let i=1;i<x.length;i++)context.lineTo(x[i],y[i]);
+        for(let i=1;i<x.length-1;i++)context.quadraticCurveTo(x[i],y[i],(x[i]+x[i+1])/2,(y[i]+y[i+1])/2);
+        context.lineTo(x.at(-1),y.at(-1));
         context.stroke();
       }
+    }
+    function schedulePaint(){
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{frame=0;paint();});
     }
     function invalidate(){
       pending?.abort();pending=null;
@@ -81,16 +87,16 @@ export function setupTegaki(app,{notify,listen,base}){
       invalidate();
       side ||= canvas.getBoundingClientRect().width;
       pointer=event.pointerId;canvas.setPointerCapture(pointer);
-      strokes.push([[],[]]);addPoint(event);paint();updateButtons();
+      strokes.push([[],[]]);addPoint(event);schedulePaint();updateButtons();
     });
     canvas.addEventListener('pointermove',event=>{
       if(event.pointerId!==pointer)return;
       for(const point of event.getCoalescedEvents?.()??[])addPoint(point);
-      addPoint(event);paint();
+      addPoint(event);schedulePaint();
     });
     canvas.addEventListener('pointerup',event=>{
       if(event.pointerId!==pointer)return;
-      addPoint(event);finishStroke();paint();
+      addPoint(event);finishStroke();schedulePaint();
     });
     for(const name of ['pointercancel','lostpointercapture']){
       canvas.addEventListener(name,event=>{if(event.pointerId===pointer)finishStroke();});
@@ -140,7 +146,7 @@ export function setupTegaki(app,{notify,listen,base}){
     });
     const resize=new ResizeObserver(paint);
     resize.observe(canvas);
-    dispose=()=>{invalidate();resize.disconnect();finishStroke();};
+    dispose=()=>{invalidate();resize.disconnect();cancelAnimationFrame(frame);finishStroke();};
     updateButtons();paint();
   }
   return {mount,leave:()=>dispose()};

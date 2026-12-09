@@ -1,0 +1,587 @@
+import * as core from './core.mjs';
+import {demo} from './demo.mjs';
+import {speak, stopSpeech, setSpeechError, playSequence, pauseSequence, initializeSpeech, speechAvailable, sentences, speechSettings} from './speech/tts.mjs';
+import {stopRecognition} from './speech/stt.mjs';
+import {setupTools, pronunciation} from './speech/tools.mjs';
+import {setupDecoration} from './sakura.mjs';
+import {setupKeyboard} from './keyboard.mjs';
+import {setupMinna} from './minna.mjs';
+import {versionHistory,showVersion,showWhatsNew} from './version.mjs';
+import {generateCards} from './generate.mjs';
+
+const {levels, clean, due, isNew, learned, status, makeCard, makeDeck, fields, migrate, merge, day, review} = core;
+const app=document.querySelector('#app');
+const dialog=document.querySelector('#dialog');
+const toast=document.querySelector('#toast');
+const header=document.querySelector('#header');
+
+/** @typedef {ReturnType<typeof migrate>} Library */
+/** @type {Library} */
+let library=migrate({decks:[],cards:[]});
+let loadError='';
+try {
+  const saved=localStorage.getItem(core.storageKey) ?? localStorage.getItem('jp-cards.v2') ?? localStorage.getItem('jp-cards.v1');
+  if (saved) library=migrate(JSON.parse(saved));
+} catch {
+  loadError='Не удалось прочитать библиотеку. Исходная запись сохранена. Импортируйте исправленную копию в режиме замены.';
+}
+let page='home', deckId=null, filter='Все', query='', deckQuery='', sort='new';
+let selected=new Set(), session=null, listen=null;
+let toastTimer, saveTimer, generation=null;
+let importData=null, openingButton=null;
+let dismissForm=null, backdropPress=false;
+const openCards=new Set();
+
+setSpeechError(message=>notify(message));
+initializeSpeech(library.decks[0]?.settings);
+function notify(message,undo) {
+  clearTimeout(toastTimer);
+  toast.replaceChildren(document.createTextNode(message));
+  if (undo) {
+    const button=document.createElement('button');
+    button.textContent='Отменить';
+    button.onclick=()=>{undo();toast.replaceChildren();};
+    toast.append(' ',button);
+  }
+  toastTimer=setTimeout(()=>toast.replaceChildren(),undo?5000:6200);
+}
+function flush() {
+  clearTimeout(saveTimer);
+  if (loadError) return;
+  try { localStorage.setItem(core.storageKey,JSON.stringify(library)); }
+  catch { notify('Не удалось сохранить данные. Скачайте резервную копию JSON.'); }
+}
+function changed() {
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(flush,180);
+}
+window.addEventListener('pagehide',flush);
+document.addEventListener('visibilitychange',()=>{if(document.hidden) flush();});
+const deck=()=>library.decks.find(d=>d.id===deckId);
+const deckCards=(id=deckId)=>library.cards.filter(c=>c.deckId===id);
+const card=id=>library.cards.find(c=>c.id===id);
+const available=()=>{
+  const cards=deckCards(), active=[...selected].filter(level=>cards.some(c=>c.level===level));
+  return cards.filter(c=>!active.length||active.includes(c.level));
+};
+const reviewable=()=>available().filter(c=>!c.draft&&(isNew(c)||due(c)));
+const listenable=()=>available().filter(c=>!c.draft);
+const count=(cards,predicate)=>cards.filter(predicate).length;
+const stamp=now=>new Date(now).toLocaleDateString('sv-SE');
+const dateLabel=now=>new Date(now).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+const esc=value=>String(value??'').replace(/[&<>"']/gu,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const tag=(label,action,id='',className='',extra='')=>'<button class="'+className+'" data-action="'+action+'" data-id="'+esc(id)+'" '+extra+'>'+label+'</button>';
+const select=(name,options,value)=>'<select name="'+name+'" aria-label="'+esc(name)+'">'+options.map(([id,label])=>'<option value="'+esc(id)+'" '+(String(id)===String(value)?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
+const levelOptions=levels.map(level=>[level,level]);
+function levelBadge(level) {
+  return levels.includes(level)?'<span class="badge level" data-level="'+level+'">'+level+'</span>':'<span class="badge muted">Смешанный</span>';
+}
+function statusBadge(c) {
+  const label=status(c);
+  const color={'К повторению':'due','Выучено':'learned','Трудно':'hard'}[label];
+  return '<span class="badge card-status"'+(color?' data-status="'+color+'"':'')+'>'+esc(label)+'</span>';
+}
+function ruby(value,context='word',settings=deck()?.settings) {
+  const mode=settings?.ruby==='default'||!settings?.ruby?(context==='example'?'hover':'always'):settings.ruby;
+  const html=core.tokenize(value).map(({base,reading,bold})=>{
+    const text=reading?'<ruby>'+esc(base)+'<rt>'+esc(reading)+'</rt></ruby>':esc(base);
+    return bold?'<strong>'+text+'</strong>':text;
+  }).join('');
+  return '<span lang="ja" class="ruby-'+mode+'" '+(mode==='hover'?'tabindex="0" data-action="ruby"':'')+'>'+html+'</span>';
+}
+const cardRuby=c=>ruby(c.word,'word',['N5','N4','N3'].includes(c.level)?{ruby:'always'}:deck()?.settings);
+function levelsText(cards) {
+  return levels.map(level=>[level,count(cards,c=>c.level===level)]).filter(([,n])=>n).map(([level,n])=>level+' '+n).join(' · ');
+}
+const isRussianSpeech=field=>field==='explanationTranslation'||field==='exampleTranslation';
+const speakButton=(what,c,label)=>tag('◖)) '+esc(label),'speak',c.id,'','data-what="'+what+'" aria-label="'+esc(label)+'" '+(!speechAvailable()||!c[what]?.trim()?'disabled':''));
+const quickActions=c=>'<div class="row">'+tag('Озвучить пример','example-tool',c.id)+tag('Проверить произношение','pronounce',c.id)+'</div>';
+function answer(c) {
+  const settings=['N5','N4','N3'].includes(c.level)?{ruby:'always'}:deck().settings;
+  const example=sentences(c.example).map(part=>'<span data-example-sentence>'+ruby(part.text,'example',settings)+'</span>').join(' ');
+  const playback=(japaneseField,japaneseLabel,russianField,russianLabel)=>'<div class="row">'+speakButton(japaneseField,c,japaneseLabel)+speakButton(russianField,c,russianLabel)+'</div>';
+  return '<div class="answer"><section><h3>Значение</h3><p class="jp">'+ruby(c.explanation,'explanation',settings)+'</p>'
+    +'<details open><summary class="muted">Русская транскрипция</summary><p class="muted">'+esc(c.explanationRu)+'</p></details>'
+    +'<p><strong>Перевод</strong> · '+esc(c.explanationTranslation)+'</p>'+playback('explanation','Прослушать объяснение на японском','explanationTranslation','Прослушать значение на русском')+'</section>'
+    +'<section><h3>Пример</h3><p class="jp" data-example-line>'+example+'</p>'+playback('example','Прослушать пример на японском','exampleTranslation','Прослушать пример на русском')
+    +'<details><summary>Показать перевод</summary><p>'+esc(c.exampleTranslation)+'</p></details></section>'+quickActions(c)+'</div>';
+}
+function chips() {
+  const present=levels.filter(level=>deckCards().some(c=>c.level===level));
+  if(present.length<2)return '';
+  return '<div class="row section" role="group" aria-label="Фильтр по уровню">'+tag('Все уровни','level','all','','aria-pressed="'+(!selected.size)+'"')
+    +present.map(level=>tag(level,'level',level,'','aria-pressed="'+selected.has(level)+'"')).join('')+'</div>';
+}
+function streak() {
+  let offset=library.days.includes(stamp(Date.now()))?0:-1;
+  let total=0;
+  while(library.days.includes(stamp(day(Date.now(),offset--)))) total++;
+  return total;
+}
+function home() {
+  return '<div class="row between"><div><h1>Мои колоды</h1><p class="muted">К повторению сегодня '+count(library.cards,c=>due(c))+' · выучено '+count(library.cards,learned)+' · серия '+streak()+' дн.</p></div></div>'
+    +(loadError?'<p class="error">'+esc(loadError)+'</p>':'')
+    +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+tag('Импорт','import')+'</div>'
+    +'<div class="row toolbar"><input type="search" id="deck-search" value="'+esc(deckQuery)+'" placeholder="Поиск по названию" aria-label="Поиск по названию колоды">'
+    +select('Сортировка',[['new','Сначала новые'],['title','По названию'],['due','По количеству к повторению']],sort)+'</div><div id="results">'+homeResults()+'</div>';
+}
+function homeResults() {
+  const decks=library.decks.filter(d=>d.title.toLocaleLowerCase('ru').includes(deckQuery.trim().toLocaleLowerCase('ru')));
+  decks.sort((a,b)=>sort==='title'?a.title.localeCompare(b.title,'ru'):sort==='due'?count(deckCards(b.id),c=>due(c))-count(deckCards(a.id),c=>due(c)):new Date(b.createdAt)-new Date(a.createdAt));
+  if (!decks.length) return '<div class="panel empty"><h2>'+(library.decks.length?'Колоды не найдены':'Начните с первой колоды')+'</h2><p class="muted">'+(library.decks.length?'Попробуйте изменить запрос.':'Создайте колоду, чтобы добавить слова.')+'</p>'+(!library.decks.length?tag('Создать колоду','new','','primary'):'')+'</div>';
+  return '<div class="grid">'+decks.map(d=>{
+    const cards=deckCards(d.id), done=count(cards,learned);
+    return '<article class="deck"><div class="row">'+levelBadge(d.level)+'</div><h2>'+esc(d.title)+'</h2>'
+      +'<p class="muted">'+cards.length+' карточек · '+count(cards,c=>due(c))+' к повторению</p><div><progress max="'+Math.max(cards.length,1)+'" value="'+done+'" aria-label="Выучено"></progress><small>Выучено '+done+' / '+cards.length+'</small></div>'
+      +'<div class="row">'+tag('Открыть','deck',d.id,'primary')+'</div></article>';
+  }).join('')+'</div>';
+}
+function deckPage() {
+  const d=deck(), cards=deckCards();
+  return tag('К колодам','home','','bare')+'<div class="row between section"><h1>'+esc(d.title)+'</h1>'+tag('Переименовать','rename',d.id,'bare')+'</div>'
+    +'<div class="row">'+levelBadge(d.level)+'<span class="muted">Всего '+cards.length+' · новых '+count(cards,isNew)+' · к повторению '+count(cards,c=>due(c))+' · выучено '+count(cards,learned)+'</span></div><p class="muted">'+levelsText(cards)+'</p>'
+    +'<div class="row toolbar">'+tag('Учить','study',d.id,'primary')+tag('Слушать','listen',d.id)+tag('Добавить слова','add',d.id)+tag('Скачать CSV','csv',d.id)+tag('…','menu',d.id,'','aria-label="Действия колоды"')+'</div>'
+    +pronunciation()+'<div class="row section">'+tag('Проверить фуригану N5–N3','audit-ruby')+(cards.some(c=>!c.draft&&c.example)?tag('Диктант','dictate',d.id):'')+'</div>'
+    +'<div class="row"><input type="search" id="card-search" aria-label="Поиск по карточкам" placeholder="Слово, чтение или перевод" value="'+esc(query)+'">'
+    +select('Статус',['Все','Новые','К повторению','Выучено'].map(x=>[x,x]),filter)+'</div>'+chips()+'<div id="results">'+cardResults()+'</div>';
+}
+function cardResults() {
+  const rules={'Все':()=>true,'Новые':isNew,'К повторению':c=>due(c),'Выучено':learned};
+  const needle=query.trim().normalize('NFKC').toLowerCase();
+  const cards=available().filter(c=>rules[filter](c)&&[clean(c.word),c.reading,c.readingRu,c.explanationTranslation].some(x=>x.normalize('NFKC').toLowerCase().includes(needle)));
+  if (!cards.length) return '<div class="panel empty"><h2>'+(deckCards().length?'Нет карточек по фильтру':'В колоде пока нет карточек')+'</h2>'+tag('Добавить слова','add',deckId,'primary')+'</div>';
+  return '<div class="cards">'+cards.map(c=>'<details class="card" data-card="'+esc(c.id)+'" '+(openCards.has(c.id)?'open':'')+'><summary><span class="row"><strong class="jp">'+cardRuby(c)+'</strong><span class="muted">'+esc(c.reading)+'</span>'+levelBadge(c.level)+statusBadge(c)+speakButton('word',c,'Прослушать слово')+(!c.draft&&c.explanationTranslation.trim()?speakButton('explanationTranslation',c,'Прослушать значение на русском'):'')+'</span></summary>'
+    +(c.draft?'<p class="muted">Добавьте чтение, объяснение и пример, чтобы учить эту карточку.</p>':answer(c))+'<div class="row">'+tag(c.draft?'Заполнить карточку':'Редактировать','edit',c.id)+tag('Сбросить прогресс','reset',c.id)+tag('Удалить','remove-card',c.id,'danger')+'</div><p class="muted">Следующее повторение · '+(c.dueAt===null?'ещё не назначено':dateLabel(c.dueAt))+'</p></details>').join('')+'</div>';
+}
+function sessionPage() {
+  if (page==='result') {
+    const done=session.log.filter(x=>x.grade!==0), strong=done.filter(x=>x.grade>=2);
+    const per=levels.map(l=>[l,count(done,x=>x.level===l)]).filter(([,n])=>n).map(([l,n])=>l+' '+n).join(' · ');
+    const accuracy=session.log.length?Math.round(strong.length/session.log.length*100):0;
+    return '<div class="study panel"><h1>Итоги подхода</h1><p>Пройдено '+done.length+' · выучено уверенно '+strong.length+' · осталось на сегодня '+reviewable().length+'</p><p>Точность '+accuracy+'% · '+esc(per||'Нет оценок')+'</p><div class="row">'+tag('Ещё подход','start',deckId,'primary')+tag('К колодам','home')+'</div></div>';
+  }
+  const exit='<nav class="row between">'+tag('Выйти','exit','','bare')+'</nav>';
+  if (page==='study-setup') {
+    const n=reviewable().length;
+    return '<div class="study">'+exit+'<div class="panel"><h1>Учить</h1><p class="muted">'+esc(deck().title)+'</p>'+chips()
+      +(n?'<p>Карточек на сегодня · '+n+'</p>'+tag('Начать подход','start',deckId,'primary'):'<p>Для выбранных уровней сегодня нет новых карточек и повторений.</p>'+tag('Добавить слова','add',deckId,'primary'))+'</div></div>';
+  }
+  const c=card(session.queue[0]);
+  const done=session.total-session.queue.length;
+  return '<div class="study">'+exit+'<progress max="'+session.total+'" value="'+done+'" aria-label="Прогресс подхода"></progress><p class="muted" aria-live="polite">'+(done+1)+' / '+session.total+'</p>'
+    +'<div class="panel"><div class="front" aria-live="polite"><div class="word">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p>'
+    +'<div class="row" style="justify-content:center">'+(session.revealed?levelBadge(c.level)+'<span>'+esc(c.partOfSpeech)+'</span>':'')+speakButton('word',c,'Прослушать')+'</div></div>'
+    +(session.revealed?answer(c)+'<div class="grades">'+['Снова','Трудно','Хорошо','Легко'].map((label,i)=>tag(label+'<small>'+(i===0?'10 мин':review(c,i).interval+' д')+'</small>','grade',i)).join('')+'</div>'
+      :tag('Показать ответ','reveal','','primary'))
+    +'</div>'+pronunciation()+'<p class="muted section">Пробел или Enter — ответ · 1–4 — оценка · S — прослушать</p></div>';
+}
+function listeningPage() {
+  const queue=listenable(), c=queue[listen.index];
+  return tag('К колоде','deck',deckId,'bare')+'<div class="section"><h1>Слушать</h1><p class="muted">'+esc(deck().title)+'</p></div>'+chips()
+    +(!c?'<div class="panel empty"><p>Для выбранных уровней нет карточек.</p>'+tag('Добавить слова','add',deckId,'primary')+'</div>':
+      '<div class="panel current"><p aria-live="polite" class="muted">'+(listen.index+1)+' / '+queue.length+'</p><div class="word">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p><div class="row">'
+      +tag(listen.playing?'Пауза':'Воспроизвести','play','','primary')+tag('Назад','step','-1','',listen.index===0?'disabled':'')+tag('Вперёд','step','1','',listen.index===queue.length-1?'disabled':'')
+      +select('Режим',[['full','Слово, объяснение и пример'],['word','Только слова'],['translation','С переводом объяснения']],listen.mode)
+      +'</div>'+answer(c)+'</div>'+pronunciation()+'<div class="row section" aria-label="Очередь">'+queue.map((item,i)=>tag(ruby(item.word),'jump',i,'','aria-pressed="'+(i===listen.index)+'"')).join('')+'</div>');
+}
+const toolsPage=()=>page==='tts'||page==='stt'||page==='dictation';
+const base=document.documentElement.dataset.base??'';
+const routes={tts:'/speak',stt:'/listen',keyboard:'/keyboard',minna:'/minna',versions:'/versions'};
+const routedPage=()=>Object.keys(routes).find(key=>base+routes[key]===globalThis.location?.pathname.replace(/\/$/u,''))??'home';
+function render(focus=false) {
+  document.documentElement.dataset.theme=library.theme;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  decoration.update(page==='home');
+  const studying=['study','study-setup','result'].includes(page);
+  header.hidden=studying;
+  if(page==='dictation')return;
+  if(page==='keyboard')keyboard.mount();
+  else if(page==='minna'){minna.stop();void minna.mount();}
+  else if(page==='versions')app.innerHTML=versionHistory();
+  else if(toolsPage())tools.mount(page);
+  else app.innerHTML=page==='home'?home():page==='deck'?deckPage():page==='listen'?listeningPage():sessionPage();
+  if (focus) {
+    const target=app.querySelector('h1,[data-action=reveal],.word');
+    if (target) {target.tabIndex=-1;target.focus({preventScroll:true});}
+  }
+}
+function results() {
+  const area=document.querySelector('#results');
+  if (area) area.innerHTML=page==='home'?homeResults():cardResults();
+}
+function go(next,id=deckId,updateHistory=true) {
+  if(page==='minna')minna.stop();
+  if(toolsPage())tools.leave();
+  document.querySelector('.speech-nav details[open]')?.removeAttribute('open');
+  stopRecognition({immediate:true});
+  pauseSequence();
+  stopSpeech();
+  if (next==='home'||id!==deckId) {
+    selected=new Set();filter='Все';query='';openCards.clear();
+  }
+  deckId=id;page=next;
+  const path=base+(routes[next]??'/');
+  if(updateHistory&&globalThis.location&&globalThis.history&&location.protocol!=='file:'&&location.pathname.replace(/\/$/u,'')!==path.replace(/\/$/u,''))history.pushState(null,'',path);
+  if (next==='listen') listen={index:0,mode:deck().settings.translation?'translation':'full',playing:false};
+  render(true);window.scrollTo(0,0);
+}
+function openDialog(title,body,submit) {
+  backdropPress=false;
+  if(!dialog.open)openingButton=document.activeElement;
+  dialog.innerHTML='<form><h2>'+esc(title)+'</h2><div data-dialog-fields>'+body+'<p class="error" data-error role="status"></p></div>'
+    +'<section data-dialog-confirm hidden aria-labelledby="dialog-confirm-title"><h3 id="dialog-confirm-title">Сохранить изменения?</h3><div class="row">'
+    +'<button type="button" class="primary" data-dialog-save>Сохранить</button>'
+    +'<button type="button" data-dialog-discard>Выйти без сохранения</button>'
+    +'<button type="button" data-dialog-continue>Продолжить редактирование</button></div></section></form>';
+  const form=dialog.querySelector('form'), editor=form.querySelector('[data-dialog-fields]'), prompt=form.querySelector('[data-dialog-confirm]');
+  const save=prompt.querySelector('[data-dialog-save]');
+  const submitter=editor.querySelector('button:not([type]),button[type=submit]');
+  if(submitter)save.textContent=submitter.textContent.trim();
+  const snapshot=()=>JSON.stringify([...new FormData(form)]);
+  const initial=snapshot();
+  let previousFocus;
+  function showEditor() {
+    prompt.hidden=true;
+    editor.hidden=false;
+  }
+  dismissForm=()=>{
+    if(!dialog.open)return;
+    if(generation) {generation.abort();dialog.close();return;}
+    if(!editor.isConnected||initial===snapshot()){dialog.close();return;}
+    if(!prompt.hidden)return;
+    previousFocus=editor.contains(document.activeElement)?document.activeElement:editor.querySelector('input,textarea,select,button');
+    editor.hidden=true;prompt.hidden=false;save.focus();
+  };
+  save.onclick=()=>{showEditor();if(submitter)form.requestSubmit(submitter);else form.requestSubmit();};
+  prompt.querySelector('[data-dialog-discard]').onclick=()=>dialog.close();
+  prompt.querySelector('[data-dialog-continue]').onclick=()=>{showEditor();previousFocus?.focus();};
+  form.onsubmit=event=>{
+    event.preventDefault();
+    try { submit(new FormData(form),event.submitter); }
+    catch(error) { form.querySelector('[data-error]').textContent=error.message; }
+  };
+  if (!dialog.open) dialog.showModal();
+}
+dialog.addEventListener('close',()=>openingButton?.isConnected&&openingButton.focus());
+function outsideDialog(event) {
+  if(event.target!==dialog)return false;
+  const {left,right,top,bottom}=dialog.getBoundingClientRect();
+  return event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom;
+}
+dialog.addEventListener('pointerdown',event=>{backdropPress=outsideDialog(event);});
+dialog.addEventListener('pointercancel',()=>{backdropPress=false;});
+dialog.addEventListener('click',event=>{
+  if(backdropPress&&outsideDialog(event))dismissForm?.();
+  backdropPress=false;
+});
+const buttons=(label='Сохранить')=>'<div class="row"><button class="primary">'+label+'</button>'+tag('Отмена','close') .replace('<button','<button type="button"')+'</div>';
+function editDeck(existing) {
+  const d=existing??{title:'',level:'mixed',settings:core.defaults};
+  const settings=d.settings;
+  const settingsHtml=existing?'<label class="field">Фуригана'+select('ruby',[['default','По контексту'],['always','Всегда'],['hover','По наведению или тапу'],['hide','Скрыть']],settings.ruby)+'</label>'
+    +'<label class="check"><input type="checkbox" name="auto" '+(settings.auto?'checked':'')+'> Озвучивать слово автоматически</label>'
+    +'<label class="check"><input type="checkbox" name="translation" '+(settings.translation?'checked':'')+'> Читать перевод в режиме «Слушать»</label>':'';
+  const fields='<label class="field">Название<input name="title" value="'+esc(d.title)+'" maxlength="100" required autofocus></label><label class="field">Уровень по умолчанию'+select('level',[['mixed','Смешанный'],...levelOptions],d.level)+'</label>'+settingsHtml+buttons(existing?'Сохранить':'Создать');
+  openDialog(existing?'Настройки колоды':'Новая колода',fields,data=>{
+    const title=data.get('title').trim();
+    if (!title) throw Error('Введите название.');
+    if (existing) Object.assign(existing,{title,level:data.get('level'),settings:{...settings,ruby:data.get('ruby'),auto:data.has('auto'),translation:data.has('translation')}});
+    else library.decks.push(makeDeck(title,data.get('level')));
+    commitDialog();
+  });
+}
+function commitDialog() {changed();dialog.close();render();}
+function confirm(title,body,action,label='Удалить') {
+  openDialog(title,'<p>'+esc(body)+'</p>'+buttons(label),()=>{dialog.close();action();});
+}
+function removeDeck(d) {
+  confirm('Удалить колоду?',d.title,()=>{
+    const index=library.decks.indexOf(d), removed=deckCards(d.id);
+    library.decks.splice(index,1);
+    library.cards=library.cards.filter(c=>c.deckId!==d.id);
+    changed();go('home',null);
+    notify('Колода удалена',()=>{
+      if (library.decks.some(item=>item.id===d.id)) return;
+      library.decks.splice(index,0,d);library.cards.push(...removed);changed();render();
+    });
+  });
+}
+const labels={word:'Слово с фуриганой',reading:'Чтение каной',level:'Уровень JLPT',partOfSpeech:'Часть речи',explanation:'Японское объяснение с фуриганой',explanationKana:'Объяснение каной, частицы отделяйте пробелами',explanationTranslation:'Перевод объяснения',example:'Пример с фуриганой и **выделенным словом**',exampleTranslation:'Перевод примера'};
+function auditRuby() {
+  const cards=deckCards().filter(c=>['N5','N4','N3'].includes(c.level));
+  const issues=cards.map(c=>({c,missing:core.rubyFields.filter(field=>core.missingRuby(c[field]))})).filter(item=>item.missing.length);
+  const summary=cards.length?'Проверено карточек · '+cards.length+' · с пропусками · '+issues.length:'В этой колоде нет карточек уровней N5–N3.';
+  const names={word:'слово',explanation:'объяснение',example:'пример'};
+  const list=issues.length?'<ul>'+issues.map(({c,missing})=>'<li>'+ruby(c.word)+' · '+esc(c.level)+' · '+missing.map(field=>names[field]).join(', ')+' '+tag('Исправить','edit',c.id,'','type="button"')+'</li>').join('')+'</ul>':'';
+  openDialog('Проверка фуриганы N5–N3','<p>'+esc(summary)+'</p>'+list+'<p class="muted">Проверка ищет кандзи без разметки чтения в словах, объяснениях и примерах.</p>'+tag('Готово','close','','primary','type="button"'),()=>{});
+}
+function editCard(existing) {
+  const row=existing??{level:deck().level==='mixed'?'N5':deck().level};
+  const body=fields.map((field,i)=>'<label class="field">'+esc(labels[field])+(field==='level'?select('level',levelOptions,row.level):i>=4?'<textarea name="'+field+'" required>'+esc(row[field])+'</textarea>':'<input name="'+field+'" value="'+esc(row[field])+'" required>')+'</label>').join('');
+  openDialog(existing?'Редактировать карточку':'Создать карточку вручную',body+buttons(),data=>{
+    const value=core.validateCard(Object.fromEntries([...data].map(([key,text])=>[key,text.trim()])));
+    const newCard=makeCard(value,existing?.deckId??deckId);
+    if (deckCards(newCard.deckId).some(c=>c.id!==existing?.id&&core.duplicateKey(c)===core.duplicateKey(newCard))) throw Error('Карточка с таким словом и чтением уже есть.');
+    if (existing) Object.assign(existing,value,{draft:false,readingRu:newCard.readingRu,explanationRu:newCard.explanationRu});
+    else library.cards.push(newCard);
+    openCards.add(existing?.id??newCard.id);
+    if(page!=='deck') {dialog.close();changed();go('deck');} else commitDialog();
+  });
+}
+function saveDrafts(id,words,level) {
+  const known=new Map(demo.map(entry=>[core.inputKey(entry.word),entry]));
+  const seen=new Set(deckCards(id).map(c=>core.inputKey(c.word)));
+  let completed=0, drafts=0;
+  for(const line of words) {
+    const word=core.inputKey(line);
+    if(!word||seen.has(word)||!/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(word)) continue;
+    seen.add(word);
+    const sample=known.get(word);
+    if(sample) {library.cards.push(makeCard({...sample,level:levels.includes(level)?level:sample.level},id));completed++;continue;}
+    const row=Object.fromEntries(fields.map(field=>[field,'']));
+    library.cards.push({...makeCard({...row,word:line.trim(),level:levels.includes(level)?level:'N5'},id),draft:true});
+    drafts++;
+  }
+  if(!completed&&!drafts) throw Error('Введите японское слово, которого ещё нет в колоде.');
+  changed();dialog.close();go('deck',id);
+  notify('Готовых карточек · '+completed+' · черновиков · '+drafts);
+}
+function addWords(id,preset='',levelOverride) {
+  const d=library.decks.find(item=>item.id===id);
+  openDialog('Добавить слова','<label class="field">По одному слову или фразе на строку<textarea name="words" placeholder="食べる&#10;学校" required autofocus>'+esc(preset)+'</textarea></label>'
+    +'<label class="field">Уровень карточек'+select('preferred',[['mixed','Определить автоматически'],...levelOptions],levelOverride??d.level)+'</label>'
+    +'<div class="row"><button class="primary" value="generate">Создать карточки</button><button value="draft">Сохранить без ИИ</button>'+tag('Создать вручную','manual',id,'','type="button"')+'</div>',(data,button)=>{
+      if(generation) return;
+      const lines=data.get('words').split(/\r?\n/u), seen=new Set(), words=[];
+      if(button?.value==='draft'){saveDrafts(id,lines,data.get('preferred'));return;}
+      let skipped=0;
+      for(const line of lines) {
+        const word=core.inputKey(line);
+        if(!word||seen.has(word)) {skipped++;continue;}
+        seen.add(word);words.push(word);
+      }
+      if(!words.length) {notify('Введите хотя бы одно слово.');return;}
+      void run();
+      async function run() {
+      const controller=new AbortController();
+      generation=controller;
+      const form=dialog.querySelector('form'), failure=[];
+      let saved=0; const processed=new Set();
+      form.innerHTML='<h2>Создание карточек</h2><p role="status" id="generated"></p><div class="pending" aria-hidden="true"></div><div class="row section">'+tag('Отменить','cancel-generation','','','type="button"')+'</div>';
+      const progress=()=>{form.querySelector('#generated').textContent='Создано '+saved+' из '+words.length+' · пропущено '+skipped+' · ошибок '+failure.length;};
+      progress();
+      let message='';
+      try {
+        await generateCards(words,data.get('preferred'),controller.signal,(row,word,error)=>{
+          processed.add(word); if(error) {failure.push(word);message=error.message;}
+          else {
+            const fresh=makeCard(row,id);
+            if(deckCards(id).some(c=>core.duplicateKey(c)===core.duplicateKey(fresh))) skipped++;
+            else {library.cards.push(fresh);saved++;changed();}
+          }
+          progress();
+        });
+      } catch(error) {message=controller.signal.aborted?'Генерация отменена.':error.message;}
+      generation=null;
+      if(page==='deck') render();
+      const retry=words.filter(word=>failure.includes(word)||!processed.has(word));
+      form.innerHTML='<h2>Создание карточек</h2><p>Создано '+saved+' из '+words.length+' · пропущено '+skipped+' · ошибок '+failure.length+'</p>'
+        +(message?'<p class="error">'+esc(message)+'</p>':'')
+        +(retry.length?tag('Сохранить без ИИ','draft',id,'primary','type="button"')+' '+tag('Повторить для неудачных','retry',id,'','type="button"'):'')+' '+tag('Готово','close','','','type="button"');
+      form.querySelector('[data-action=draft]')?.addEventListener('click',event=>{
+        event.stopPropagation();
+        try { saveDrafts(id,retry,data.get('preferred')); }
+        catch(error) { notify(error.message); }
+      });
+      form.querySelector('[data-action=retry]')?.addEventListener('click',event=>{event.stopPropagation();addWords(id,retry.join('\n'),data.get('preferred'));});
+      }
+    });
+}
+function download(filename,value,type) {
+  const url=URL.createObjectURL(new Blob([value],{type}));
+  const a=document.createElement('a');a.href=url;a.download=filename;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportCsv(id) {
+  openDialog('Скачать CSV','<label class="check"><input type="checkbox" name="brackets"> Фуригана в скобках</label>'+buttons('Скачать'),data=>{
+    download('japanese-cards-'+stamp(Date.now())+'.csv',core.csv(deckCards(id),data.has('brackets')),'text/csv;charset=utf-8');
+    dialog.close();
+  });
+}
+document.querySelector('#import-file').addEventListener('change',async event=>{
+  const file=event.target.files[0];event.target.value='';
+  if(!file) return;
+  try {
+    importData=migrate(JSON.parse(await file.text()));
+    openDialog('Импорт библиотеки','<p>Колоды · '+importData.decks.length+' · карточки · '+importData.cards.length+'</p><label class="field">Режим импорта'+select('mode',[
+      ['merge','Слияние с текущей библиотекой'],['replace','Замена всей библиотеки']
+    ],loadError?'replace':'merge')+'</label>'+buttons('Импортировать'),data=>{
+      if(data.get('mode')==='replace') {
+        confirm('Заменить библиотеку?', 'Текущие колоды и прогресс будут заменены данными из файла.',()=>{
+          library=importData;loadError='';flush();go('home',null);notify('Библиотека импортирована');
+        },'Заменить');
+      } else {
+        if(loadError) throw Error('Для восстановления выберите замену библиотеки.');
+        library=merge(library,importData);commitDialog();go('home',null);notify('Библиотека импортирована');
+      }
+    });
+  } catch(error) {notify(error.message);}
+});
+function start() {
+  const queue=reviewable().map(c=>c.id);
+  if (!queue.length) {go('study-setup');return;}
+  session={queue,total:queue.length,log:[],revealed:false};
+  go('study');autoSpeak();
+}
+function autoSpeak() {
+  if(deck().settings.auto&&session.queue.length) speak(clean(card(session.queue[0]).word),'ja-JP',deck().settings);
+}
+function grade(value) {
+  if(!session.revealed) return;
+  stopSpeech();
+  const c=card(session.queue.shift());
+  Object.assign(c,review(c,value));
+  session.log.push({grade:value,level:c.level});
+  if(value===0) session.queue.push(c.id);
+  const today=stamp(Date.now());
+  if(!library.days.includes(today)) library.days.push(today);
+  session.revealed=false;changed();
+  if(!session.queue.length) go('result'); else {render(true);window.scrollTo(0,0);autoSpeak();}
+}
+function togglePlayback() {
+  if(listen.playing) {pauseSequence();listen.playing=false;render();return;}
+  const queue=listenable();
+  listen.playing=true;render();
+  playSequence(queue,listen.index,listen,deck().settings,index=>{
+    listen.index=index;render();
+  },()=>{
+    if(page==='listen'){listen.playing=false;render();}
+  });
+}
+function jump(value) {
+  const active=listen.playing;
+  pauseSequence();listen.playing=false;
+  listen.index=Math.max(0,Math.min(listenable().length-1,value));render();
+  if(active) togglePlayback();
+}
+const tools=setupTools({
+  app,notify,go,getDecks:()=>library.decks,
+  onCard:(text,decks)=>{
+    if(!decks.length){notify('Сначала создайте колоду.');return;}
+    openDialog('Вставить как карточку','<p lang="ja">'+esc(text)+'</p><label class="field">Колода'+select('deck',decks.map(d=>[d.id,d.title]),decks[0].id)+'</label>'+buttons('Продолжить'),data=>{
+      dialog.close();addWords(data.get('deck'),text);
+    });
+  },
+  onScore:(c,score)=>{
+    c.bestSpeechScore=Math.max(c.bestSpeechScore??0,score);c.speechAttempts=(c.speechAttempts??0)+1;changed();
+  },
+  browseCard:({next,id})=>go(next,id)
+});
+const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text)});
+const minna=setupMinna(app);
+const firstCard=id=>deckCards(id).find(c=>!c.draft&&c.example);
+function exampleTool(c){
+  if(c)tools.transcribe(clean(c.example),c.example,true,c.level);
+}
+function practiceTool(c,kind){
+  if(!c)return;
+  const previous={next:page,id:deckId};
+  go('dictation',c.deckId);
+  tools.practice(c,kind,previous);
+}
+const actions={
+  home:()=>go('home',null),theme:()=>{library.theme=library.theme==='light'?'dark':'light';changed();render();},
+  deck:id=>go('deck',id),study:id=>go('study-setup',id),listen:id=>go('listen',id),start,
+  tts:()=>go('tts'),stt:()=>go('stt'),keyboard:()=>go('keyboard'),minna:()=>go('minna'),
+  versions:()=>go('versions'),
+  'example-tool':id=>exampleTool(card(id)),
+  pronounce:id=>practiceTool(card(id),'pronounce'),
+  dictate:id=>practiceTool(firstCard(id),'dictation'),
+  new:()=>editDeck(),settings:id=>editDeck(library.decks.find(d=>d.id===id)),
+  rename:id=>{
+    const d=library.decks.find(item=>item.id===id);
+    openDialog('Переименовать колоду','<label class="field">Название<input name="title" value="'+esc(d.title)+'" maxlength="100" required autofocus></label>'+buttons(),form=>{
+      const title=form.get('title').trim();if(!title) throw Error('Введите название.');d.title=title;commitDialog();
+    });
+  },
+  menu:id=>openDialog('Действия колоды','<div class="row">'+tag('Настройки','settings',id,'','type="button"')
+    +tag('Переименовать','rename',id,'','type="button"')+tag('Импорт','import','','','type="button"')
+    +tag('Экспорт','export','','','type="button"')+tag('Удалить','remove',id,'danger','type="button"')+'</div>',()=>{}),
+  remove:id=>removeDeck(library.decks.find(d=>d.id===id)),
+  close:()=>dismissForm?.(),add:id=>addWords(id),manual:id=>{if(id!==deckId) go('deck',id);editCard();},edit:id=>editCard(card(id)),
+  'cancel-generation':()=>generation?.abort(),
+  'remove-card':id=>confirm('Удалить карточку?',clean(card(id).word),()=>{
+    library.cards=library.cards.filter(c=>c.id!==id);openCards.delete(id);changed();render();
+  }),
+  reset:id=>confirm('Сбросить прогресс?',clean(card(id).word),()=>{
+    Object.assign(card(id),core.initialProgress);changed();render();notify('Прогресс сброшен');
+  },'Сбросить'),
+  export:()=>download('japanese-library-'+stamp(Date.now())+'.json',JSON.stringify(library,null,2),'application/json'),
+  import:()=>{if(dialog.open)dialog.close();document.querySelector('#import-file').click();},csv:exportCsv,
+  level:id=>{
+    pauseSequence();
+    if(page==='listen'){listen.index=0;listen.playing=false;}
+    if(id==='all') selected.clear();else if(selected.has(id)) selected.delete(id);else selected.add(id);
+    render();app.querySelector('[data-action=level][data-id="'+id+'"]')?.focus();
+  },
+  ruby:(_id,element)=>element.classList.toggle('revealed'),
+  speak:(id,element)=>{
+    if(page==='listen'&&listen.playing){pauseSequence();listen.playing=false;const button=app.querySelector('[data-action=play]');button.textContent='Воспроизвести';}
+    const c=card(id),field=element.dataset.what;
+    const lines=field==='example'?[...(element.closest('section')?.querySelectorAll('[data-example-sentence]')??[])]:[];
+    const clearHighlight=()=>lines.forEach(line=>line.classList.remove('reading-now'));
+    const russian=isRussianSpeech(field);
+    speak(russian?c[field]:clean(c[field]),russian?'ru-RU':'ja-JP',{},element,{onStep:(_item,index)=>{
+      clearHighlight();
+      if(speechSettings.highlight)lines[index]?.classList.add('reading-now');
+    },onFinish:clearHighlight});
+  },
+  exit:()=>page==='study'&&session.queue.length?confirm('Выйти из подхода?','Выставленные оценки уже сохранены.',()=>go('deck'),'Выйти'):go('deck'),
+  reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=grade]')?.focus();},
+  'audit-ruby':auditRuby,
+  grade:id=>grade(Number(id)),play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
+};
+document.addEventListener('click',event=>{
+  const element=event.target.closest('[data-action]');
+  if(!element) return;
+  if(element.tagName==='A'&&(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey))return;
+  event.preventDefault();
+  const {action,id}=element.dataset;
+  actions[action]?.(id,element);
+});
+dialog.addEventListener('cancel',event=>{
+  event.preventDefault();
+  dismissForm?.();
+});
+document.addEventListener('toggle',event=>{
+  if(event.target.dataset?.card) {
+    if (!event.target.isConnected) return;
+    const {card:id}=event.target.dataset;
+    if(event.target.open)openCards.add(id);else openCards.delete(id);
+  }
+},true);
+app.addEventListener('input',event=>{
+  if(event.target.id==='deck-search'){deckQuery=event.target.value;results();}
+  if(event.target.id==='card-search'){query=event.target.value;results();}
+});
+app.addEventListener('change',event=>{
+  const {name,value}=event.target;
+  if(name==='Сортировка'){sort=value;results();}
+  if(name==='Статус'){filter=value;results();}
+  if(name==='Режим'){listen.mode=value;jump(listen.index);}
+});
+document.addEventListener('keydown',event=>{
+  if(event.repeat||dialog.open||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.key==='Enter'&&event.target.matches('[data-action=ruby]')){event.target.click();event.preventDefault();return;}
+  if(page!=='study'||event.target.matches('input,textarea,select'))return;
+  if(!session.revealed&&[' ','Enter'].includes(event.key)&&!event.target.closest('button:not([data-action=reveal])')){event.preventDefault();actions.reveal();}
+  else if(session.revealed&&/^[1-4]$/u.test(event.key)){event.preventDefault();grade(Number(event.key)-1);}
+  else if(event.code==='KeyS'){event.preventDefault();const b=app.querySelector('[data-action=speak][data-what=word]');if(b)b.click();else speak(clean(card(session.queue[0]).word),'ja-JP',deck().settings);}
+});
+window.addEventListener('popstate',()=>go(routedPage(),deckId,false));
+const decoration=setupDecoration();
+page=routedPage();
+render();
+showVersion(document.querySelector('#version-footer'));
+showWhatsNew(openDialog);
+if(!loadError && library.decks.length) changed();

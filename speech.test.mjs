@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {demo} from './dist/demo.mjs';
+import {generateCards} from './dist/generate.mjs';
+import {migrate} from './dist/core.mjs';
+
+const utterances=[];
+globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
+globalThis.speechSynthesis={getVoices:()=>[],addEventListener(){},cancel(){},pause(){},resume(){},speak(value){utterances.push(value);}};
+const tts=await import('./dist/speech/tts.mjs');
+const engines=[];
+globalThis.isSecureContext=true;
+globalThis.SpeechRecognition=class {
+  constructor(){engines.push(this);}
+  start(){this.onstart?.();}
+  stop(){this.onend?.();}
+  abort(){}
+};
+const stt=await import('./dist/speech/stt.mjs');
+
+test('Japanese text splits at sentence and paragraph boundaries without losing emoji or Latin text',()=>{
+  const parts=tts.sentences('猫です。A😊！\n\n'+('漢'.repeat(460))+'。');
+  assert.equal(parts.length,3);
+  assert.equal(parts[1].text,'A😊！');
+  assert.equal(parts[1].paragraphEnd,true);
+  assert.equal(parts[2].chunks.join(''),parts[2].text);
+  assert.ok(parts[2].chunks.every(x=>Array.from(x).length<=200));
+});
+test('one speech queue, default voice fallback and independent rates',async()=>{
+  tts.configure({rate:0.7,rateRu:1.3});
+  let stopped=0,completed=0;
+  tts.playQueue(tts.sentences('猫です。鳥です。'),{onFinish:ok=>{if(!ok)stopped++;}});
+  const old=utterances.at(-1),late=old.onend;
+  tts.playQueue([{text:'Кошка',lang:'ru-RU'}],{onFinish:ok=>{if(ok)completed++;}});
+  assert.equal(stopped,1);
+  assert.equal(old.rate,0.7);
+  const next=utterances.at(-1);
+  assert.equal(next.rate,1.3);
+  late();
+  assert.equal(utterances.at(-1),next);
+  next.onend();
+  assert.equal(completed,1);
+  assert.equal(tts.speechState(),'idle');
+});
+test('continuous recognition emits each final fragment once',()=>{
+  const finals=[],updates=[];
+  const ok=stt.record({onState(){},onFinal:value=>finals.push(value),onInterim:value=>updates.push(value),onError(){},onLevel:null});
+  assert.equal(ok,true);
+  const engine=engines.at(-1);
+  const result=(text,isFinal)=>Object.assign([{transcript:text}],{isFinal});
+  engine.onresult({resultIndex:0,results:[result('東京',true),result('です',false)]});
+  engine.onresult({resultIndex:0,results:[result('東京',true),result('です',true)]});
+  assert.deepEqual(finals,['東京','です']);
+  assert.ok(updates.includes('です'));
+  stt.stopRecognition();
+  assert.equal(stt.recognitionState(),'idle');
+});
+test('denied permission and missing microphone end the recognition session',()=>{
+  for(const code of ['not-allowed','audio-capture','network']){
+    const errors=[];
+    stt.record({onState(){},onFinal(){},onInterim(){},onError:(reason,message)=>errors.push([reason,message]),onLevel:null});
+    engines.at(-1).onerror({error:code});
+    assert.equal(errors[0][0],code);
+    assert.ok(errors[0][1]);
+    assert.equal(stt.recognitionState(),'idle');
+  }
+});
+test('kana comparison normalizes katakana and accepts the expected kanji',()=>{
+  assert.equal(stt.compareSpeech('学校','がっこう','ガッコウ！').score,1);
+  assert.deepEqual(stt.compareSpeech('学校','がっこう','学校').approximate,true);
+  assert.equal(stt.compareSpeech('学校','がっこう','学校').label,'Похоже');
+});
+test('generation honors the learner-selected level and retains automatic mode',async()=>{
+  globalThis.LanguageModel={availability:async()=> 'available',create:async()=>({prompt:async()=>JSON.stringify({cards:[{...demo[0],level:'N3'}]}),destroy(){}})};
+  for(const [preferred,expected] of [['N5','N5'],['mixed','N3']]){
+    await generateCards(['食べる'],preferred,new AbortController().signal,(card,word,error)=>{
+      assert.equal(error,null);assert.equal(card.level,expected);
+    });
+  }
+});
+test('pronunciation scores survive loading without affecting intervals',()=>{
+  const restored=migrate({decks:[{id:'d',title:'Тест'}],cards:[{...demo[0],id:'c',deckId:'d',bestSpeechScore:0.9,speechAttempts:2,interval:8,reps:2}]});
+  assert.equal(restored.cards[0].bestSpeechScore,0.9);
+  assert.equal(restored.cards[0].speechAttempts,2);
+  assert.equal(restored.cards[0].interval,8);
+});

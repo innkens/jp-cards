@@ -1,0 +1,21 @@
+{
+  "name": "jp-cards",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Карточки японских слов: фуригана, JLPT, интервальное повторение, озвучка",
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs --dev",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/serve.mjs",
+    "lint": "node scripts/lint.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test core.test.mjs speech.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

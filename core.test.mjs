@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {kanaToRu,tokenize,clean,missingRuby,migrate,merge,makeCard,makeDeck,review,day,csv,validateCard} from './dist/core.mjs';
+import {demo} from './dist/demo.mjs';
+
+test('ruby, bold, contextual readings and malformed markup',()=>{
+  assert.deepEqual(tokenize('**{食|た}べる**'),[{base:'食',reading:'た',bold:true},{base:'べる',bold:true}]);
+  assert.equal(clean('{日|ひ}と{日|にち}、{食|}',true),'日(ひ)と日(にち)、食');
+  assert.equal(missingRuby('{食|}べる'),true);
+  assert.equal(missingRuby('{日本語|にほんご}と2026'),false);
+  assert.equal(clean('{食|た'), '食');
+});
+test('practical kana transcription',()=>{
+  assert.deepEqual(['たべる','とうきょう','がっこう','こんにちは','わたし は がっこう へ いく'].map(kanaToRu),['табэру','токё','гакко','коннитива','ватаси ва гакко э ику']);
+});
+test('demo cards satisfy the editor schema',()=>assert.equal(demo.map(validateCard).length,10));
+test('migration, merge and scheduling retain card identity and progress',()=>{
+  const now=new Date(2026,11,9,15).getTime();
+  const d=makeDeck('Демо','N5');
+  const c=makeCard(demo[0],d.id);
+  const good=review(c,2,now);
+  assert.equal(good.dueAt,day(now,3));
+  assert.deepEqual(review({...c,...good},0,now),{ease:2.3,interval:0,reps:0,lapses:1,dueAt:now+600000,lastGrade:0});
+  const legacy=migrate({version:2,decks:[{...d,name:d.title,title:undefined,cards:[{...c,progress:good,...good}]}]});
+  assert.equal(legacy.cards[0].reps,1);
+  assert.equal(merge(legacy,legacy).cards.length,1);
+  assert.throws(()=>migrate({version:99,decks:[]}));
+  assert.match(csv(legacy.cards,true),/^\uFEFFword;reading/);
+  assert.match(csv(legacy.cards,true),/食\(た\)べる/);
+});

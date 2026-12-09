@@ -8,6 +8,7 @@ import {setupKeyboard} from './keyboard.mjs';
 import {setupTegaki} from './tegaki.mjs';
 import {setupKanji} from './kanji.mjs';
 import {setupMinna} from './minna.mjs';
+import {stopPlaybackWithin} from './speech/playback.mjs';
 import {versionHistory,showVersion,showWhatsNew} from './version.mjs';
 import {generateCards} from './generate.mjs';
 import {fallbackCard} from './card-fallback.mjs';
@@ -97,7 +98,7 @@ function levelsText(cards) {
   return levels.map(level=>[level,count(cards,c=>c.level===level)]).filter(([,n])=>n).map(([level,n])=>level+' '+n).join(' · ');
 }
 const isRussianSpeech=field=>field==='explanationTranslation'||field==='exampleTranslation';
-const speakButton=(what,c,label)=>tag('◖)) '+esc(label),'speak',c.id,'','data-what="'+what+'" aria-label="'+esc(label)+'" '+(!speechAvailable()||!c[what]?.trim()?'disabled':''));
+const speakButton=(what,c,label)=>tag('◖)) '+esc(label),'speak',c.id,'','data-what="'+what+'" aria-label="'+esc(label)+'" '+(!speechAvailable(isRussianSpeech(what)?'ru-RU':'ja-JP')||!c[what]?.trim()?'disabled':''));
 const quickActions=c=>'<div class="row">'+tag('Озвучить пример','example-tool',c.id)+tag('Проверить произношение','pronounce',c.id)+'</div>';
 function answer(c) {
   const settings=['N5','N4','N3'].includes(c.level)?{ruby:'always'}:deck().settings;
@@ -221,7 +222,10 @@ function render(focus=false) {
 }
 function results() {
   const area=document.querySelector('#results');
-  if (area) area.innerHTML=page==='home'?homeResults():cardResults();
+  if (area) {
+    stopPlaybackWithin(area);
+    area.innerHTML=page==='home'?homeResults():cardResults();
+  }
 }
 function go(next,id=deckId,updateHistory=true,detail='') {
   if(page==='minna')minna.stop();
@@ -452,7 +456,10 @@ function start() {
   go('study');autoSpeak();
 }
 function autoSpeak() {
-  if(deck().settings.auto&&session.queue.length) speak(clean(card(session.queue[0]).word),'ja-JP',deck().settings);
+  if(deck().settings.auto&&session.queue.length){
+    const current=card(session.queue[0]);
+    speak(clean(current.word),'ja-JP',{reading:current.reading});
+  }
 }
 function grade(value) {
   if(!session.revealed) return;
@@ -563,7 +570,7 @@ const actions={
     const lines=field==='example'?[...(element.closest('section')?.querySelectorAll('[data-example-sentence]')??[])]:[];
     const clearHighlight=()=>lines.forEach(line=>line.classList.remove('reading-now'));
     const russian=isRussianSpeech(field);
-    speak(russian?c[field]:clean(c[field]),russian?'ru-RU':'ja-JP',{},element,{onStep:(_item,index)=>{
+    speak(russian?c[field]:clean(c[field]),russian?'ru-RU':'ja-JP',{reading:field==='word'?c.reading:undefined},element,{onStep:(_item,index)=>{
       clearHighlight();
       if(speechSettings.highlight)lines[index]?.classList.add('reading-now');
     },onFinish:clearHighlight});
@@ -588,7 +595,8 @@ document.addEventListener('toggle',event=>{
   if(event.target.dataset?.card) {
     if (!event.target.isConnected) return;
     const {card:id}=event.target.dataset;
-    if(event.target.open)openCards.add(id);else openCards.delete(id);
+    if(event.target.open)openCards.add(id);
+    else {openCards.delete(id);stopPlaybackWithin(event.target);}
   }
 },true);
 app.addEventListener('input',event=>{

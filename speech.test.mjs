@@ -10,12 +10,15 @@ import {readFile} from 'node:fs/promises';
 import {kanjiQuery,unicodeKanji} from './dist/kanji.mjs';
 import {recognizeTegaki} from './server/tegaki.mjs';
 import {fallbackCard} from './dist/card-fallback.mjs';
+import {japaneseSpeechPayload,synthesizeJapanese} from './server/japanese-speech.mjs';
+import {sharedAudio} from './dist/speech/playback.mjs';
 
 const utterances=[];
 globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
 let availableVoices=[];
 globalThis.speechSynthesis={getVoices:()=>availableVoices,addEventListener(){},cancel(){},pause(){},resume(){},speak(value){utterances.push(value);}};
 const tts=await import('./dist/speech/tts.mjs');
+const {makeMinnaPlayer}=await import('./dist/minna-player.mjs');
 const engines=[];
 globalThis.isSecureContext=true;
 globalThis.SpeechRecognition=class {
@@ -89,6 +92,78 @@ test('Japanese synthesis prefers enhanced Japanese voices over legacy system voi
     tts.playQueue([{text:'おはよう。'}]);
     assert.equal(utterances.length,total);
   }finally{availableVoices=[];tts.stopSpeech();}
+});
+test('the same media session cancels late Chirp results and preserves playback controls',async t=>{
+  class Media extends EventTarget {
+    paused=true;
+    log=[];
+    play(){this.paused=false;this.log.push(this.src);this.dispatchEvent(new Event('playing'));return Promise.resolve();}
+    pause(){this.paused=true;this.dispatchEvent(new Event('pause'));}
+    removeAttribute(){this.src='';}
+    setAttribute(){}
+    remove(){}
+    load(){}
+  }
+  const media=new Media(), pending=[];
+  t.mock.method(globalThis,'fetch',(_url,options)=>new Promise(resolve=>pending.push({options,resolve})));
+  globalThis.document={createElement:()=>media};
+  t.after(()=>{tts.stopSpeech();delete globalThis.document;});
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  const mp3=()=>new Response(new Uint8Array([0x49,0x44,0x33]),{headers:{'Content-Type':'audio/mpeg'}});
+  tts.playQueue(tts.sentences('鳥です。'));
+  const player=makeMinnaPlayer(sharedAudio());
+  const button={setAttribute(){}},status={},slot={append(audio){assert.equal(audio,media);}};
+  player.play({url:'/ready.mp3',title:'Lesson',button,status,slot});
+  assert.equal(pending[0].options.signal.aborted,true);
+  pending[0].resolve(mp3());await flush();
+  assert.deepEqual(media.log,['/ready.mp3']);
+  tts.playQueue(tts.sentences('猫です。'));
+  assert.equal(media.src,'');
+  tts.toggleSpeech();
+  pending[1].resolve(mp3());await flush();
+  assert.equal(media.log.length,1);
+  tts.toggleSpeech();
+  assert.match(media.log.at(-1),/^blob:/u);
+  tts.toggleSpeech();assert.equal(media.paused,true);
+  tts.toggleSpeech();assert.equal(media.paused,false);
+  tts.stopSpeech();assert.equal(media.src,'');
+  const count=utterances.length;
+  tts.playQueue(tts.sentences('日本語です。'));
+  pending[2].resolve(new Response(null,{status:502}));await flush();
+  assert.equal(utterances.length,count+1);
+  assert.equal(utterances.at(-1).text,'日本語です。');
+  tts.playQueue(tts.sentences('おはよう。'));
+  tts.stopSpeech();
+  pending[3].resolve(mp3());await flush();
+  assert.equal(media.src,'');
+});
+test('the Chirp endpoint uses Japanese Yomigana, bounds input and returns MP3',async()=>{
+  const voice='ja-JP-Chirp3-HD-Aoede';
+  const expected=japaneseSpeechPayload({text:'日',reading:'ひ',rate:0.2},voice);
+  assert.equal(expected.audioConfig.speakingRate,.25);
+  assert.equal(expected.input.customPronunciations.pronunciations[0].pronunciation,'ひ');
+  assert.match(japaneseSpeechPayload({text:'猫 & 犬',pitch:1.3},voice).input.ssml,/猫 &amp; 犬/u);
+  assert.equal(japaneseSpeechPayload({text:'日'.repeat(501)},voice),null);
+  const request=(origin='https://example.com')=>new Request('https://example.com/api/japanese-speech',{
+    method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({text:'日',reading:'ひ',rate:.2})
+  });
+  assert.equal((await synthesizeJapanese(request('https://other.example'),{})).status,403);
+  assert.equal((await synthesizeJapanese(request(),{})).headers.get('X-Japanese-Speech'),'unconfigured');
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const key=Buffer.from(await crypto.subtle.exportKey('pkcs8',pair.privateKey)).toString('base64');
+  const env={GOOGLE_TTS_SERVICE_ACCOUNT_JSON:JSON.stringify({client_email:'fixture@example.com',private_key:key})};
+  const response=await synthesizeJapanese(request(),env,async(url,options)=>{
+    if(url.includes('oauth2')){
+      assert.equal(options.body.get('assertion').split('.').length,3);
+      return Response.json({access_token:'fixture',expires_in:3600});
+    }
+    assert.equal(options.headers.Authorization,'Bearer fixture');
+    assert.deepEqual(JSON.parse(options.body),expected);
+    return Response.json({audioContent:btoa('ID3')});
+  });
+  assert.equal(response.headers.get('Content-Type'),'audio/mpeg');
+  assert.equal(await response.text(),'ID3');
 });
 test('the site dictionary annotates Japanese words and preserves kana, line breaks and emoji',async()=>{
   const dicPath=fileURLToPath(new URL('./dist/vendor/kuromoji/dict/',import.meta.url));

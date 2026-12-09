@@ -1,4 +1,5 @@
 import {makeMinnaPlayer} from './minna-player.mjs';
+import {sharedAudio} from './speech/playback.mjs';
 
 const publisher='https://www.3anet.co.jp';
 const catalogue=publisher+'/en/catalogue.html';
@@ -90,10 +91,7 @@ export function minnaPage(){
 export function setupMinna(app){
   let media, request;
   let clips=new Map(), practiceRequest, readerRequest=0;
-  const audio=document.createElement('audio');
-  audio.controls=true;audio.preload='none';audio.setAttribute('controlslist','nodownload');
-  audio.className='minna-shared-audio';
-  const player=makeMinnaPlayer(audio);
+  const player=makeMinnaPlayer(sharedAudio());
   const {stop}=player;
   const cache=()=>request??=fetch(new URL('./minna-media.json',import.meta.url)).then(response=>{
     if(!response.ok)throw Error('Каталог недоступен');

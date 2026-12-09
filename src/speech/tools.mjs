@@ -132,7 +132,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       +'<aside class="tts-options"><section class="panel"><h2>Темп чтения</h2><div class="tts-ranges">'+slider('rate')+slider('sentencePause')+slider('paragraphPause')+'</div>'
       +'<details class="full-speech"><summary>Дополнительные настройки</summary><div class="pronunciation">'+slider('pitch')+slider('volume')+'</div>'
       +[['highlight','Подсветка'],['scroll','Автопрокрутка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
-      +'</details><small>Голос браузера воспроизводится в реальном времени. Для сохранения в MP3 или WAV нужен отдельный синтезатор.</small></section>'
+      +'</details><small>Для японского используется облачная озвучка Chirp 3: HD, если она доступна. Голос из настроек браузера включается при сбое облачной озвучки.</small></section>'
       +'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'+pronunciationGuide()+listeningNotes();
     paintKeyboard();
     paintTranslationStatus();
@@ -546,10 +546,11 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       case 'make-card':chooseDeck();break;
       case 'practice-back':if(origin)browseCard(origin);else go('home');break;
       case 'reference':case 'slow-reference':
-        stt.stopRecognition({immediate:true});tts.speak(clean(mode==='pronounce'?target.word:target.example),'ja-JP',{rateScale:tool==='slow-reference'?0.7:1},control);break;
+        stt.stopRecognition({immediate:true});tts.speak(clean(mode==='pronounce'?target.word:target.example),'ja-JP',{rateScale:tool==='slow-reference'?0.7:1,reading:mode==='pronounce'?target.reading:undefined},control);break;
       case 'dictation-check':{
         const heard=transcriptNode()?.value.trim();
         if(!heard){notify('Введите или продиктуйте услышанное.');break;}
+        tts.stopSpeech();
         const expected=clean(target.example);
         const kana=tokenize(target.example).map(token=>token.reading||token.base).join('');
         result={...stt.compareSpeech(expected,kana,heard.slice(0,500)),attempts:(result?.attempts??0)+1,show:false};

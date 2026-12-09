@@ -15,6 +15,12 @@ const base=(process.env.SITE_BASE??'').replace(/\/$/u,'');
 if(base && !/^(?:\/[\w-]+)+$/u.test(base)) throw Error('SITE_BASE должен быть путём вида /jp-cards.');
 await mkdir(output,{recursive:true});
 await cp(new URL('src/',root),output,{recursive:true});
+const kuromoji=new URL('node_modules/kuromoji/',root);
+for(const [source,target] of [['build/kuromoji.js','kuromoji.js'],['dict/','dict/'],['LICENSE-2.0.txt','LICENSE-2.0.txt'],['NOTICE.md','NOTICE.md']]){
+  const vendor=new URL('vendor/kuromoji/',output);
+  await mkdir(vendor,{recursive:true});
+  await cp(new URL(source,kuromoji),new URL(target,vendor),{recursive:true});
+}
 const html=await readFile(new URL('src/index.html',root),'utf8');
 const page=html.replace('<html lang="ru">','<html lang="ru" data-base="'+base+'">')
   .replace(/\b(href|src)="\/(?!\/)/gu,'$1="'+base+'/');

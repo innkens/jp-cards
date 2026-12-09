@@ -31,9 +31,16 @@ export function saveSpeech(values) {
 
 const synth=globalThis.speechSynthesis;
 const voiceListeners=new Set();
-const noJapanese='В браузере нет японского голоса. Установите японский язык в системе или откройте страницу в Edge.';
+const noJapanese='В браузере нет японского голоса. Добавьте японский голос в настройках системы.';
 export const speechAvailable=()=>Boolean(synth&&globalThis.SpeechSynthesisUtterance);
-export const voices=prefix=>(synth?.getVoices()??[]).filter(v=>v.lang.toLowerCase().startsWith(prefix)).sort((a,b)=>Number(b.localService)-Number(a.localService));
+function japaneseVoiceRank(voice){
+  const name=voice.name??'';
+  const quality=/neural|natural|premium|enhanced|高品質|拡張/iu.test(name)?2:/^google\b/iu.test(name)?1:0;
+  return quality*4+Number(voice.lang.toLowerCase()==='ja-jp')*2+Number(Boolean(voice.localService));
+}
+export const voices=prefix=>(synth?.getVoices()??[])
+  .filter(voice=>voice.lang.toLowerCase().startsWith(prefix))
+  .sort((a,b)=>prefix==='ja'?japaneseVoiceRank(b)-japaneseVoiceRank(a):Number(b.localService)-Number(a.localService));
 export const voiceWarning=()=>speechAvailable()&&!voices('ja').length?noJapanese:'';
 export const onVoices=callback=>{voiceListeners.add(callback);return ()=>voiceListeners.delete(callback);};
 synth?.addEventListener('voiceschanged',()=>voiceListeners.forEach(callback=>callback()));
@@ -104,6 +111,9 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     const utterance=new SpeechSynthesisUtterance(text);
     utterance.lang=lang;
     const voiceList=voices(lang.slice(0,2));
+    if(lang==='ja-JP'&&!voiceList.length&&synth.getVoices().length){
+      finish(job,false);showError(noJapanese);return;
+    }
     const selected=lang==='ja-JP'?speechSettings.voice:speechSettings.voiceRu;
     const voice=voiceList.find(v=>v.voiceURI===selected)??voiceList[0];
     if(voice)utterance.voice=voice;
@@ -128,7 +138,7 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     };
     utterance.onerror=event=>{
       if(!valid()||job.utterance!==utterance)return;
-      if(!['canceled','interrupted'].includes(event.error))showError('Озвучка прервана. Проверьте выбранный голос.');
+      if(!['canceled','interrupted'].includes(event.error))showError(lang==='ja-JP'&&!voices('ja').length?noJapanese:'Озвучка прервана. Проверьте выбранный голос.');
       finish(job,false);
     };
     utterance.onpause=()=>clearTimeout(job.pauseTimer);

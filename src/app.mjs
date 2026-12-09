@@ -119,7 +119,8 @@ function streak() {
   return total;
 }
 function home() {
-  return '<div class="row between"><div><h1>Мои колоды</h1><p class="muted">К повторению сегодня '+count(library.cards,c=>due(c))+' · выучено '+count(library.cards,learned)+' · серия '+streak()+' дн.</p></div></div>'
+  return '<div class="home-brand"><p lang="ja">おはよう</p><h1>Охаёшечки</h1><p class="muted">Тетрадь японского языка</p></div>'
+    +'<div class="row between"><div><h2>Мои колоды</h2><p class="muted">К повторению сегодня '+count(library.cards,c=>due(c))+' · выучено '+count(library.cards,learned)+' · серия '+streak()+' дн.</p></div></div>'
     +(loadError?'<p class="error">'+esc(loadError)+'</p>':'')
     +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+tag('Импорт','import')+'</div>'
     +'<div class="row toolbar"><input type="search" id="deck-search" value="'+esc(deckQuery)+'" placeholder="Поиск по названию" aria-label="Поиск по названию колоды">'
@@ -154,7 +155,7 @@ function cardResults() {
     +(c.draft?'<p class="muted">Добавьте чтение, объяснение и пример, чтобы учить эту карточку.</p>':answer(c))+'<div class="row">'+tag(c.draft?'Заполнить карточку':'Редактировать','edit',c.id)+tag('Сбросить прогресс','reset',c.id)+tag('Удалить','remove-card',c.id,'danger')+'</div><p class="muted">Следующее повторение · '+(c.dueAt===null?'ещё не назначено':dateLabel(c.dueAt))+'</p></details>').join('')+'</div>';
 }
 function sessionPage() {
-  const homeLink='<a class="brand" href="'+base+'/" data-action="home"><span class="brand-title">Тетрадь японского</span></a>';
+  const homeLink='<a class="brand" href="'+base+'/" data-action="home"><span class="brand-title">Охаёшечки</span></a>';
   if (page==='result') {
     const done=session.log.filter(x=>x.grade!==0), strong=done.filter(x=>x.grade>=2);
     const per=levels.map(l=>[l,count(done,x=>x.level===l)]).filter(([,n])=>n).map(([l,n])=>l+' '+n).join(' · ');

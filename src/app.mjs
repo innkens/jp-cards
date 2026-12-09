@@ -5,6 +5,7 @@ import {stopRecognition} from './speech/stt.mjs';
 import {setupTools, pronunciation} from './speech/tools.mjs';
 import {setupDecoration} from './sakura.mjs';
 import {setupKeyboard} from './keyboard.mjs';
+import {setupTegaki} from './tegaki.mjs';
 import {setupMinna} from './minna.mjs';
 import {versionHistory,showVersion,showWhatsNew} from './version.mjs';
 import {generateCards} from './generate.mjs';
@@ -188,7 +189,7 @@ function listeningPage() {
 }
 const toolsPage=()=>page==='tts'||page==='stt'||page==='dictation';
 const base=document.documentElement.dataset.base??'';
-const routes={tts:'/speak',stt:'/listen',keyboard:'/keyboard',minna:'/minna',versions:'/versions'};
+const routes={tts:'/speak',stt:'/listen',keyboard:'/keyboard',tegaki:'/ru/japanese/tegaki',minna:'/minna',versions:'/versions'};
 const routedPage=()=>Object.keys(routes).find(key=>base+routes[key]===globalThis.location?.pathname.replace(/\/$/u,''))??'home';
 function render(focus=false) {
   document.documentElement.dataset.theme=library.theme;
@@ -198,6 +199,7 @@ function render(focus=false) {
   header.hidden=studying;
   if(page==='dictation')return;
   if(page==='keyboard')keyboard.mount();
+  else if(page==='tegaki')tegaki.mount();
   else if(page==='minna'){minna.stop();void minna.mount();}
   else if(page==='versions')app.innerHTML=versionHistory();
   else if(toolsPage())tools.mount(page);
@@ -213,6 +215,7 @@ function results() {
 }
 function go(next,id=deckId,updateHistory=true) {
   if(page==='minna')minna.stop();
+  if(page==='tegaki')tegaki.leave();
   if(toolsPage())tools.leave();
   document.querySelector('.speech-nav details[open]')?.removeAttribute('open');
   stopRecognition({immediate:true});
@@ -472,6 +475,7 @@ const tools=setupTools({
   browseCard:({next,id})=>go(next,id)
 });
 const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text)});
+const tegaki=setupTegaki(app,{notify,base,listen:text=>tools.transcribe(text,null,true)});
 const minna=setupMinna(app);
 const firstCard=id=>deckCards(id).find(c=>!c.draft&&c.example);
 function exampleTool(c){
@@ -492,7 +496,7 @@ function leaveStudy(next,id=deckId) {
 const actions={
   home:()=>leaveStudy('home',null),theme:()=>{library.theme=library.theme==='light'?'dark':'light';changed();render();},
   deck:id=>go('deck',id),study:id=>go('study-setup',id),listen:id=>go('listen',id),start,
-  tts:()=>go('tts'),stt:()=>go('stt'),keyboard:()=>go('keyboard'),minna:()=>go('minna'),
+  tts:()=>go('tts'),stt:()=>go('stt'),keyboard:()=>go('keyboard'),tegaki:()=>go('tegaki'),minna:()=>go('minna'),
   versions:()=>go('versions'),
   'example-tool':id=>exampleTool(card(id)),
   pronounce:id=>practiceTool(card(id),'pronounce'),

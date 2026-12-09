@@ -370,7 +370,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(node)node.innerHTML=history(view==='tts'?voiceState.history:dictation.history);
   }
 
-  const micLabels={idle:'Готов',recording:'Слушаю',processing:'Обрабатываю'};
+  const micLabels={idle:'Готов',preparing:'Подготавливаю японское распознавание',recording:'Слушаю',processing:'Обрабатываю'};
   function micPanel(){
     const warning=!globalThis.isSecureContext?'Для записи нужен HTTPS.':!stt.recognitionAvailable()?'Браузер не поддерживает распознавание речи. Откройте в Chrome или Edge, либо введите текст вручную.':'';
     return (warning?'<p class="panel muted">'+e(warning)+'</p>':'')+'<div class="row mic-row">'
@@ -383,7 +383,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       +'<label class="field">Расшифровка<textarea lang="ja" id="transcript" rows="9" placeholder="Продиктуйте японский текст или введите его вручную">'+e(dictation.text)+'</textarea></label>'
       +'<label class="check"><input type="checkbox" id="transcript-ruby" '+(dictation.ruby?'checked':'')+'> Показать с фуриганой</label><p id="transcript-ruby-status" role="status"></p><div id="transcript-reading" class="speech-preview jp transcript-reading" lang="ja" hidden></div>'
       +'<p id="transcript-stats" class="muted"></p><div class="row">'+button('Копировать','copy')+button('Очистить','stt-clear')+button('Отменить последнее','undo')+button('Вставить как карточку','make-card')+button('Озвучить','transcript-tts')+'</div>'
-      +'<p class="muted section">Распознавание выполняет браузер. В Chrome звук может отправляться на серверы поставщика браузера — проверьте политику, если текст конфиденциальный.</p></section>'
+      +'<p class="muted section">Если браузер поддерживает локальное распознавание, он подготовит японский языковой пакет. В остальных случаях звук может обрабатываться сервисом браузера.</p></section>'
       +'<section class="panel"><h2>История</h2><div id="tool-history">'+history(dictation.history)+'</div></section></div>';
     updateMic();transcriptStats();
   }
@@ -418,7 +418,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     const status=app.querySelector('#mic-state'),control=app.querySelector('#mic-button');
     if(!status||!control)return;
     status.textContent=errorCode&&errorCode!=='no-speech'&&mic==='idle'?'Ошибка':micLabels[mic];
-    control.textContent=mic==='recording'?'Стоп':mic==='processing'?'Обрабатываю':'Микрофон';
+    control.textContent=mic==='recording'||mic==='preparing'?'Стоп':mic==='processing'?'Обрабатываю':'Микрофон';
     control.disabled=mic==='processing'||!globalThis.isSecureContext||!stt.recognitionAvailable();
     control.setAttribute('aria-pressed',String(mic==='recording'));control.classList.toggle('speaking',mic==='recording');
     app.querySelector('#mic-interim').textContent=interim;
@@ -428,12 +428,15 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(mic!=='recording')clearInterval(timer);
   }
   function toggleMic(){
-    if(mic==='recording'){stopMic();return;}
+    if(mic==='recording'||mic==='preparing'){stopMic();return;}
     if(mic==='processing')return;
     tts.stopSpeech();
     const recordingView=view;
     errorCode='';recordMessage='';interim='';spoken='';started=Date.now();
-    const ok=stt.record({onState:value=>{mic=value;if(view===recordingView)updateMic();},
+    const ok=stt.record({preferLocal:recordingView==='stt',onState:value=>{
+      if(value==='recording'&&mic!=='recording')started=Date.now();
+      mic=value;if(view===recordingView)updateMic();
+    },
       onFinal:fragment=>{
         if(view!==recordingView)return;
         if(mode==='pronounce'){spoken+=fragment;return;}
@@ -455,7 +458,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       }
     });
     if(ok){clearInterval(timer);timer=setInterval(()=>{
-      const clock=app.querySelector('#mic-time'),seconds=Math.floor((Date.now()-started)/1000);
+      const clock=app.querySelector('#mic-time'),seconds=mic==='preparing'?0:Math.floor((Date.now()-started)/1000);
       if(clock)clock.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
     },250);}
   }

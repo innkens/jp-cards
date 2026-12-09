@@ -110,6 +110,9 @@ a.brand{color:var(--ink);text-decoration:none;min-height:44px}a.brand:hover .mar
 .home-brand p[lang="ja"] { color: var(--accent-text); }
 .home-brand h1 { font-size: var(--type-brand); margin-bottom: .65rem; }
 .transcript-reading { white-space: pre-wrap; }
+.minna-shared-audio { display: block; width: 100%; margin-top: .65rem; }
+.minna-practice-item { padding-block: .6rem; border-bottom: 1px solid var(--line); }
+.minna-practice-item:last-child { border-bottom: 0; }
 
 strong,b { font-weight: var(--weight-emphasis); }
 small { font-size: var(--type-small); }

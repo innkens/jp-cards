@@ -60,6 +60,7 @@
   border-radius: .65rem;
 }
 .listening-notes-words svg { flex: none; color: var(--accent-text); }
+.listening-notes-words rt { font-size: .67em; }
 .speech-fullscreen .listening-notes { display: none; }
 @media (max-width: 760px) {
   .listening-notes section:first-child .listening-notes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

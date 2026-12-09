@@ -10,7 +10,8 @@ export function writeLocal(key,value) {
 }
 export const settingsKey='jp-speech.tts.settings.v1';
 export const speechSettings={rate:1,rateRu:1,voice:'',voiceRu:'',pitch:1,volume:1,sentencePause:0.3,paragraphPause:0.8,highlight:true,scroll:true};
-const limits={rate:[0.5,2],rateRu:[0.5,2],pitch:[0.5,2],volume:[0,1],sentencePause:[0,2],paragraphPause:[0,3]};
+export const japaneseRateMinimum=0.2;
+const limits={rate:[japaneseRateMinimum,2],rateRu:[0.5,2],pitch:[0.5,2],volume:[0,1],sentencePause:[0,2],paragraphPause:[0,3]};
 export function configure(values) {
   for(const [key,value] of Object.entries(values??{})){
     if(limits[key]&&Number.isFinite(Number(value))){
@@ -117,7 +118,8 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     const selected=lang==='ja-JP'?speechSettings.voice:speechSettings.voiceRu;
     const voice=voiceList.find(v=>v.voiceURI===selected)??voiceList[0];
     if(voice)utterance.voice=voice;
-    utterance.rate=Math.max(0.5,(lang==='ja-JP'?speechSettings.rate:speechSettings.rateRu)*rateScale);
+    const rateKey=lang==='ja-JP'?'rate':'rateRu';
+    utterance.rate=Math.max(limits[rateKey][0],speechSettings[rateKey]*rateScale);
     utterance.pitch=speechSettings.pitch;utterance.volume=speechSettings.volume;
     job.utterance=utterance;
     utterance.onboundary=event=>{

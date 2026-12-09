@@ -1,4 +1,4 @@
-const upstream='https://inputtools.google.com/request?itc=ja-t-i0-handwrit&app=demopage';
+const upstreams=['https://inputtools.google.com/request','https://www.google.com/inputtools/request'];
 const japanese=/^(?:\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|ー)$/u;
 const maxBodyBytes=256*1024;
 const reply=(items,status=200)=>Response.json(items,{status,headers:{'Cache-Control':'no-store'}});
@@ -47,22 +47,25 @@ export async function recognizeTegaki(request,fetchUpstream=fetch){
   try{drawing=await readDrawing(request);}catch{return reply([],400);}
   if(!validDrawing(drawing))return reply([],400);
   const {width,height,strokes}=drawing;
-  try{
-    const response=await fetchUpstream(upstream,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        options:'enable_pre_space',
-        requests:[{writing_guide:{writing_area_width:Math.round(width),writing_area_height:Math.round(height)},ink:strokes,language:'ja'}]
-      }),
-      redirect:'error',
-      signal:AbortSignal.timeout(7000)
-    });
-    if(!response.ok)return reply([],502);
-    const result=await response.json();
-    if(result?.[0]!=='SUCCESS')return reply([],502);
-    const candidates=result[1]?.[0]?.[1];
-    const signs=Array.isArray(candidates)?candidates.filter(sign=>typeof sign==='string'&&japanese.test(sign)):[];
-    return reply([...new Set(signs)].slice(0,5));
-  }catch{return reply([],502);}
+  const body=JSON.stringify({
+    options:'enable_pre_space',
+    requests:[{writing_guide:{writing_area_width:Math.round(width),writing_area_height:Math.round(height)},ink:strokes,language:'ja'}]
+  });
+  for(const endpoint of upstreams){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),3800);
+    try{
+      const response=await fetchUpstream(endpoint+'?itc=ja-t-i0-handwrit&app=demopage',{
+        method:'POST',headers:{'Content-Type':'application/json'},body,redirect:'error',signal:controller.signal
+      });
+      if(!response.ok){console.warn('Tegaki upstream HTTP status:',response.status);continue;}
+      const result=await response.json();
+      if(result?.[0]!=='SUCCESS'){console.warn('Tegaki upstream rejected request');continue;}
+      const candidates=result[1]?.[0]?.[1];
+      const signs=Array.isArray(candidates)?candidates.filter(sign=>typeof sign==='string'&&japanese.test(sign)):[];
+      return reply([...new Set(signs)].slice(0,5));
+    }catch(error){console.warn('Tegaki upstream unavailable:',error?.name??'Error');}
+    finally{clearTimeout(timeout);}
+  }
+  return reply([],502);
 }

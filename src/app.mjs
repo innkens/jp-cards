@@ -1,6 +1,6 @@
 import * as core from './core.mjs';
 import {demo} from './demo.mjs';
-import {speak, stopSpeech, setSpeechError, playSequence, pauseSequence, initializeSpeech, speechAvailable, sentences, speechSettings} from './speech/tts.mjs';
+import {speak, stopSpeech, setSpeechError, playSequence, pauseSequence, initializeSpeech, speechAvailable, sentences, speechSettings, saveSpeech} from './speech/tts.mjs';
 import {stopRecognition} from './speech/stt.mjs';
 import {setupTools, pronunciation} from './speech/tools.mjs';
 import {setupDecoration} from './sakura.mjs';
@@ -9,6 +9,7 @@ import {setupTegaki} from './tegaki.mjs';
 import {setupMinna} from './minna.mjs';
 import {versionHistory,showVersion,showWhatsNew} from './version.mjs';
 import {generateCards} from './generate.mjs';
+import {fallbackCard} from './card-fallback.mjs';
 
 const {levels, clean, due, isNew, learned, status, makeCard, makeDeck, fields, migrate, merge, day, review} = core;
 const app=document.querySelector('#app');
@@ -143,7 +144,7 @@ function deckPage() {
   return tag('К колодам','home','','bare')+'<div class="row between section"><h1>'+esc(d.title)+'</h1>'+tag('Переименовать','rename',d.id,'bare')+'</div>'
     +'<div class="row">'+levelBadge(d.level)+'<span class="muted">Всего '+cards.length+' · новых '+count(cards,isNew)+' · к повторению '+count(cards,c=>due(c))+' · выучено '+count(cards,learned)+'</span></div><p class="muted">'+levelsText(cards)+'</p>'
     +'<div class="row toolbar">'+tag('Учить','study',d.id,'primary')+tag('Слушать','listen',d.id)+tag('Добавить слова','add',d.id)+tag('…','menu',d.id,'','aria-label="Действия колоды"')+'</div>'
-    +pronunciation()+(cards.some(c=>!c.draft&&c.example)?'<div class="row section">'+tag('Диктант','dictate',d.id)+'</div>':'')
+    +(cards.some(c=>!c.draft&&c.example)?'<div class="row section">'+tag('Диктант','dictate',d.id)+'</div>':'')
     +'<div class="row"><input type="search" id="card-search" aria-label="Поиск по карточкам" placeholder="Слово, чтение или перевод" value="'+esc(query)+'">'
     +select('Статус',['Все','Новые','К повторению','Выучено'].map(x=>[x,x]),filter)+'</div>'+chips()+'<div id="results">'+cardResults()+'</div>';
 }
@@ -363,9 +364,10 @@ function addWords(id,preset='',levelOverride) {
       const controller=new AbortController();
       generation=controller;
       const form=dialog.querySelector('form'), failure=[];
-      let saved=0; const processed=new Set();
+      let saved=0,drafts=0; const processed=new Set();
       form.innerHTML='<h2>Создание карточек</h2><p role="status" id="generated"></p><div class="pending" aria-hidden="true"></div><div class="row section">'+tag('Отменить','cancel-generation','','','type="button"')+'</div>';
-      const progress=()=>{form.querySelector('#generated').textContent='Создано '+saved+' из '+words.length+' · пропущено '+skipped+' · ошибок '+failure.length;};
+      const summary=()=>'Создано '+saved+' из '+words.length+' · черновиков '+drafts+' · пропущено '+skipped+' · ошибок '+failure.length;
+      const progress=()=>{form.querySelector('#generated').textContent=summary();};
       progress();
       let message='';
       try {
@@ -373,16 +375,24 @@ function addWords(id,preset='',levelOverride) {
           processed.add(word); if(error) {failure.push(word);message=error.message;}
           else {
             const fresh=makeCard(row,id);
-            if(deckCards(id).some(c=>core.duplicateKey(c)===core.duplicateKey(fresh))) skipped++;
-            else {library.cards.push(fresh);saved++;changed();}
+            const cards=deckCards(id);
+            const existing=cards.find(c=>c.draft&&core.inputKey(c.word)===word);
+            const duplicate=cards.some(c=>c.id!==existing?.id&&(core.duplicateKey(c)===core.duplicateKey(fresh)||(row.draft&&core.inputKey(c.word)===word)));
+            if(duplicate||(existing&&row.draft))skipped++;
+            else {
+              if(existing)Object.assign(existing,row,{draft:false,readingRu:fresh.readingRu,explanationRu:fresh.explanationRu});
+              else library.cards.push(fresh);
+              saved++;if(row.draft)drafts++;changed();
+            }
           }
           progress();
-        });
+        },fallbackCard);
       } catch(error) {message=controller.signal.aborted?'Генерация отменена.':error.message;}
       generation=null;
       if(page==='deck') render();
       const retry=words.filter(word=>failure.includes(word)||!processed.has(word));
-      form.innerHTML='<h2>Создание карточек</h2><p>Создано '+saved+' из '+words.length+' · пропущено '+skipped+' · ошибок '+failure.length+'</p>'
+      form.innerHTML='<h2>Создание карточек</h2><p>'+esc(summary())+'</p>'
+        +(drafts?'<p class="muted">Черновики сохранены в колоде. Откройте «Заполнить карточку», чтобы добавить перевод и пример.</p>':'')
         +(message?'<p class="error">'+esc(message)+'</p>':'')
         +(retry.length?tag('Сохранить без ИИ','draft',id,'primary','type="button"')+' '+tag('Повторить для неудачных','retry',id,'','type="button"'):'')+' '+tag('Готово','close','','','type="button"');
       form.querySelector('[data-action=draft]')?.addEventListener('click',event=>{
@@ -510,7 +520,11 @@ const actions={
   },
   menu:id=>openDialog('Действия колоды','<div class="row">'+tag('Настройки','settings',id,'','type="button"')
     +tag('Переименовать','rename',id,'','type="button"')+tag('Скачать CSV','csv',id,'','type="button"')
-    +tag('Удалить','remove',id,'danger','type="button"')+'</div>',()=>{}),
+    +tag('Удалить','remove',id,'danger','type="button"')+'</div><h3 class="section">Настройки воспроизведения</h3>'
+    +pronunciation().replace(/data-speech-setting="([^"]+)"/gu,'name="$1" data-speech-setting="$1"')+buttons(),data=>{
+      saveSpeech({...Object.fromEntries(data),highlight:data.has('highlight'),scroll:data.has('scroll')});
+      dialog.close();
+    }),
   remove:id=>removeDeck(library.decks.find(d=>d.id===id)),
   close:()=>dismissForm?.(),add:id=>addWords(id),manual:id=>{if(id!==deckId) go('deck',id);editCard();},edit:id=>editCard(card(id)),
   'cancel-generation':()=>generation?.abort(),

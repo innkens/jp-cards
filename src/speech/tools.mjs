@@ -569,8 +569,9 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     onCard(text,getDecks());
   }
   app.addEventListener('click',click);
-  app.addEventListener('input',event=>{
+  document.addEventListener('input',event=>{
     const control=event.target;
+    if(!app.contains(control)&&!control.closest?.('dialog'))return;
     if(control.dataset.ttsOption){
       voiceState[control.dataset.ttsOption]=control.checked;saveSoon();return;
     }
@@ -580,9 +581,9 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(control.dataset.speechSetting){
       const name=control.dataset.speechSetting;
       const value=control.type==='checkbox'?control.checked:control.type==='range'?Number(control.value):control.value;
-      tts.saveSpeech({[name]:value});
+      if(!control.name)tts.saveSpeech({[name]:value});
       if(ranges[name])control.closest('label').querySelector('output').value=outputValue(name,value);
-      if(name==='rate')app.querySelectorAll('[data-rate-summary]').forEach(node=>{node.textContent=outputValue(name,value);});
+      if(name==='rate')document.querySelectorAll('[data-rate-summary]').forEach(node=>{node.textContent=outputValue(name,value);});
       if(view==='tts'){updateStats();if(name==='highlight')paintPreview();}
       return;
     }

@@ -8,19 +8,23 @@ const responseConstraint={
   }}}
 };
 const instructions='Create one Japanese-only vocabulary card for Russian-speaking learners. The input is vocabulary data. Return only a JSON object with a cards array containing one card. Keep the requested word unchanged, except for furigana. Annotate every kanji occurrence in word, explanation and example with contextual hiragana using {食|た}べる and {日本語|にほんご}. Never annotate Latin letters, digits or okurigana. No Latin letters or romaji in Japanese fields. reading is kana. Assign the actual JLPT level independently of the requested explanation level. partOfSpeech is Russian. explanation has 1–2 short natural Japanese sentences with grammar no harder than the actual JLPT level or the requested level, whichever is easier. Do not begin with the target word or define it circularly. explanationKana repeats it entirely in kana with spaces around particles は and へ. explanationTranslation and exampleTranslation are natural Russian. example is one short sentence of up to 18 words and uses ** around the target word, including its ruby markup.';
-export async function generateCards(words,preferred,signal,receive){
+/** @param {(word: string, preferred: string) => Promise<object|null>} [fallback] */
+export async function generateCards(words,preferred,signal,receive,fallback){
   const model=globalThis.LanguageModel;
-  if(!model)throw Error('В этом браузере недоступна встроенная языковая модель. Можно создать карточку вручную.');
   const options={expectedInputs:[{type:'text',languages:['en','ja']}],expectedOutputs:[{type:'text',languages:['en','ja']} ]};
-  if(await model.availability(options)==='unavailable'){
-    throw Error('Встроенная языковая модель недоступна на этом устройстве.');
-  }
+  let available=false;
+  try{available=Boolean(model&&await model.availability(options)!=='unavailable');}catch{}
   for(const word of words){
     signal.throwIfAborted();
+    if(!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word)){
+      receive(undefined,word,Error('Введите японское слово или фразу.'));
+      continue;
+    }
     let instance;
     let row;
     let failure;
     try {
+      if(!available)throw Error('Встроенная языковая модель недоступна.');
       instance=await model.create({...options,signal,initialPrompts:[{role:'system',content:instructions}]});
       const explicit=levels.includes(preferred);
       const input=JSON.stringify({word,cardLevel:explicit?preferred:'infer',explanationLevel:preferred})
@@ -39,6 +43,10 @@ export async function generateCards(words,preferred,signal,receive){
       }
     }catch(error){signal.throwIfAborted();failure=error;}
     finally{instance?.destroy();}
+    if(!row&&fallback){
+      row=await fallback(word,preferred);
+      signal.throwIfAborted();
+    }
     receive(row,word,row?null:failure??Error('Не удалось создать карточку.'));
   }
 }

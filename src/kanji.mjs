@@ -22,8 +22,8 @@ function writingMarkup(sign,strokes){
     +'<canvas width="400" height="400" hidden tabindex="0" aria-label="Холст для письма"></canvas></div>'
     +'<div class="row kanji-actions"><button type="button" class="primary" data-kanji-start aria-pressed="false">Начать писать</button>'
     +'<button type="button" data-kanji-play aria-pressed="false">Показать написание</button><button type="button" data-kanji-clear disabled>Очистить</button></div>'
-    +'<div class="row kanji-hints"><label class="check"><input type="checkbox" data-kanji-order checked> Показать порядок черт</label>'
-    +'<label class="check"><input type="checkbox" data-kanji-sample checked> Показать образец</label></div>'
+    +'<div class="row kanji-hints"><label class="check"><input type="checkbox" data-kanji-order> Показать порядок черт</label>'
+    +'<label class="check"><input type="checkbox" data-kanji-sample> Показать образец</label></div>'
     +'<p class="kanji-status muted" role="status"></p></section>';
 }
 

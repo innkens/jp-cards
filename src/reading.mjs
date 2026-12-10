@@ -2,13 +2,14 @@ import {gradeAnswers,groupLessons,hasJapanese,japaneseWords,alignReading,lessonM
 import {mountJapaneseKeyboard} from './keyboard.mjs';
 import {playQueue,readLocal,sentences,speechSettings,stopSpeech,toggleSpeech,writeLocal} from './speech/tts.mjs';
 import {claimPlayback,resetAudio,sharedAudio} from './speech/playback.mjs';
-import {readings} from './speech/furigana.mjs';
+import {hasKanji,readings} from './speech/furigana.mjs';
 import {record,stopRecognition} from './speech/stt.mjs';
 
 const escape=value=>String(value).replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,action,classes='')=>'<button type="button" class="'+classes+'" data-read-action="'+action+'">'+label+'</button>';
 const stateKey='jp-reading.catalog.v1';
 const ownKey='jp-reading.draft.v1';
+const rubyKey='jp-reading.ruby.v1';
 const option=(id,label,selected)=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+label+'</option>';
 const textAsset=(name,signal)=>fetch(new URL('./reading-data/'+name,import.meta.url),{signal}).then(response=>{
   if(!response.ok)throw Error();
@@ -21,14 +22,19 @@ export function setupReading(app,{base,notify,open}){
   const filter={level:levels.includes(saved.level)?saved.level:'',topic:Object.hasOwn(topics,saved.topic)?saved.topic:'',group:saved.group==='topic'?'topic':'level'};
   const draft=readLocal(ownKey,'');
   let own=typeof draft==='string'?draft:'';
+  let ruby=readLocal(rubyKey,false)===true,rubyRevision=0,rubyTimer;
+  const originals=new WeakMap();
   const route=base+'/reading';
   const link=(target,label,style='')=>'<a class="'+style+'" href="'+route+(target?'/'+target:'')+'" data-read-link="'+target+'">'+label+'</a>';
+  const rubyControl=()=>'<label class="check"><input type="checkbox" data-reading-ruby-switch '+(ruby?'checked':'')+'> Показать с фуриганой</label>'+
+    '<p class="muted" role="status" data-reading-ruby-status></p>';
   const playbackControls=()=>'<div class="row">'+button('Слушать','listen','primary')+button('Пауза','pause')+button('С начала','repeat')+button('Стоп','stop')+
     button('Предыдущее предложение','previous')+button('Следующее предложение','next')+'</div>'+
     '<div data-reading-audio></div><p role="status" data-reading-playstatus></p><div class="row">'+button('Читать вслух','record')+'</div>'+
     '<p class="muted" data-reading-micstatus role="status"></p><div data-reading-alignment></div>';
   function leave(){
     const previous=active;active=null;previous?.abort();
+    clearTimeout(rubyTimer);rubyRevision++;
     stopRecognition({discard:true,immediate:true});stopSpeech();
     setup=null;attempt=null;readingMode='idle';playMode='idle';loadedClip=null;fragment=0;
   }
@@ -58,31 +64,69 @@ export function setupReading(app,{base,notify,open}){
   }
   function printPassage(text,element){
     const {items,paragraphs}=passage(text);
-    element.innerHTML=paragraphs.map(({speaker,fragments})=>'<p lang="ja">'+(speaker?'<strong>'+escape(speaker)+'：</strong>':'')+
-      fragments.map(item=>'<span data-reading-fragment="'+item.index+'">'+escape(item.text)+'</span>').join('')+'</p>').join('');
+    element.innerHTML=paragraphs.map(({speaker,fragments})=>'<p lang="ja">'+(speaker?'<strong data-reading-ruby>'+escape(speaker)+'：</strong>':'')+
+      fragments.map(item=>'<span data-reading-ruby data-reading-fragment="'+item.index+'">'+escape(item.text)+'</span>').join('')+'</p>').join('');
+    return items;
+  }
+  function updateRuby(delay=0){
+    clearTimeout(rubyTimer);
+    const revision=++rubyRevision;
+    const status=app.querySelector('[data-reading-ruby-status]');
+    if(!active||!status)return;
+    status.textContent='';
+    const nodes=Array.from(app.querySelectorAll('[data-reading-ruby]'),node=>{
+      if(!originals.has(node))originals.set(node,node.textContent);
+      return [node,originals.get(node)];
+    }).filter(([,text])=>hasKanji(text));
+    if(!ruby){
+      for(const [node,text] of nodes)node.textContent=text;
+      return;
+    }
+    if(!nodes.length)return;
+    const render=async()=>{
+      status.textContent='Загружаем чтения…';
+      try{
+        const groups=await readings(nodes.map(([,text])=>text));
+        if(revision!==rubyRevision||!status.isConnected)return;
+        groups.forEach((tokens,i)=>{
+          const node=nodes[i][0];
+          node.innerHTML=tokens.map(({base,reading})=>reading?'<ruby>'+escape(base)+'<rt>'+escape(reading)+'</rt></ruby>':escape(base)).join('');
+        });
+        status.textContent=groups.some(tokens=>tokens.some(token=>!token.reading&&hasKanji(token.base)))?'Для некоторых кандзи чтение не найдено.':'';
+      }catch{
+        if(revision===rubyRevision)status.textContent='Не удалось загрузить чтения. Включите фуригану ещё раз.';
+      }
+    };
+    if(delay)rubyTimer=setTimeout(render,delay);else void render();
+  }
+  function ownPreview(text){
+    const element=app.querySelector('[data-reading-passage]');
+    if(!text.trim()||Array.from(text).length>limit){element.replaceChildren();updateRuby();return [];}
+    const items=printPassage(text.split(/\r?\n/u),element);
+    updateRuby(180);
     return items;
   }
   function quiz(lesson){
     return '<form data-reading-quiz class="panel section"><h2>Вопросы на понимание</h2>'+lesson.questions.map((question,index)=>
-      '<fieldset><legend lang="ja">'+(index+1)+'. '+escape(question.prompt)+'</legend>'+question.answers.map((answer,i)=>
-        '<label class="check" lang="ja"><input type="radio" name="q'+index+'" value="'+i+'"> '+escape(answer)+'</label>').join('')+'</fieldset>'
+      '<fieldset><legend lang="ja" data-reading-ruby">'+(index+1)+'. '+escape(question.prompt)+'</legend>'+question.answers.map((answer,i)=>
+        '<label class="check" lang="ja"><input type="radio" name="q'+index+'" value="'+i+'"> <span data-reading-ruby>'+escape(answer)+'</span></label>').join('')+'</fieldset>'
     ).join('')+'<div class="row"><button type="submit" class="primary">Проверить</button><button type="reset">Новая попытка</button></div>'+
     '<div data-reading-grade role="status"></div></form>';
   }
   function lessonPage(lesson){
     app.innerHTML='<nav class="row reading-tabs">'+link('','К каталогу','reading-link')+'</nav><article class="panel reading-passage">'+
       '<div class="row"><span class="badge">'+lesson.level+'</span><span class="muted">'+topics[lesson.topic]+' · '+lessonMetadata(lesson)+'</span></div>'+
-      '<h1 lang="ja">'+escape(lesson.title)+'</h1>'+playbackControls()+'<div data-reading-passage></div>'+
+      '<h1 lang="ja" data-reading-ruby>'+escape(lesson.title)+'</h1>'+rubyControl()+playbackControls()+'<div data-reading-passage></div>'+
       '<small>'+escape(lesson.source)+'</small></article>'+quiz(lesson);
     const items=printPassage(lesson.body,app.querySelector('[data-reading-passage]'));
     setup={lesson,items,target:items.map(item=>item.text).join('。')};
-    updateButtons();
+    updateButtons();updateRuby();
   }
   function ownPage(){
     app.innerHTML='<h1>Чтение</h1>'+tabs(true)+'<section class="panel reading-passage"><label class="field">Японский текст'+
       '<textarea data-reading-input rows="6" lang="ja" placeholder="Введите или вставьте японский текст">'+escape(own)+'</textarea></label>'+
       '<p class="muted" data-reading-count role="status"></p><details><summary>Японская клавиатура</summary><div class="jp-keyboard" data-reading-keyboard></div></details>'+
-      playbackControls()+'<div data-reading-passage></div></section>';
+      rubyControl()+playbackControls()+'<div data-reading-passage></div></section>';
     const field=app.querySelector('[data-reading-input]');
     const count=app.querySelector('[data-reading-count]');
     const refresh=()=>{
@@ -95,13 +139,14 @@ export function setupReading(app,{base,notify,open}){
       own=field.value;writeLocal(ownKey,own);
       stopSpeech();stopRecognition({discard:true,immediate:true});attempt=null;
       playMode='idle';readingMode='idle';fragment=0;
-      app.querySelector('[data-reading-passage]').replaceChildren();
+      if(ruby)ownPreview(own);
+      else app.querySelector('[data-reading-passage]').replaceChildren();
       app.querySelector('[data-reading-alignment]').replaceChildren();
       setStatus('mic','');setStatus('play','');
       refresh();updateButtons();
     },{signal:active.signal});
     setup={field,keyboard};
-    refresh();updateButtons();
+    refresh();updateButtons();if(ruby)ownPreview(own);
   }
   async function mount(id){
     leave();const controller=new AbortController();active=controller;
@@ -150,7 +195,7 @@ export function setupReading(app,{base,notify,open}){
       setStatus(kind,!target.trim()?'Введите японский текст.':!hasJapanese(target)?'Нужен текст на японском.':'Допустимо до '+limit+' символов.');
       return null;
     }
-    const items=printPassage(target.split(/\r?\n/u),app.querySelector('[data-reading-passage]'));
+    const items=ownPreview(target);
     return {target,items};
   }
   function queued(items,start=0){
@@ -276,8 +321,14 @@ export function setupReading(app,{base,notify,open}){
     }
   });
   app.addEventListener('change',event=>{
+    if(!active)return;
+    if(event.target.matches('[data-reading-ruby-switch]')){
+      ruby=event.target.checked;writeLocal(rubyKey,ruby);
+      if(ruby&&setup?.field)ownPreview(setup.field.value);else updateRuby();
+      return;
+    }
     const key=event.target.dataset.readingFilter;
-    if(!key||!active)return;
+    if(!key)return;
     filter[key]=event.target.value;writeLocal(stateKey,filter);lessonCards();
   });
   app.addEventListener('submit',event=>{
@@ -287,7 +338,8 @@ export function setupReading(app,{base,notify,open}){
     const results=gradeAnswers(questions,questions.map((_,i)=>data.has('q'+i)?Number(data.get('q'+i)):-1));
     form.querySelector('[data-reading-grade]').innerHTML='<h3>Результат: '+results.filter(item=>item.correct).length+' из '+questions.length+'</h3><ol>'+
       results.map(result=>'<li><strong>'+escape(result.prompt)+'</strong><p>Ваш ответ: '+escape(result.answers[result.chosen]??'без ответа')+
-      '<br>Правильный ответ: <strong>'+escape(result.answers[result.answer])+'</strong><br>В тексте: <span lang="ja">'+escape(result.evidence)+'</span></p></li>').join('')+'</ol>';
+      '<br>Правильный ответ: <strong lang="ja" data-reading-ruby>'+escape(result.answers[result.answer])+'</strong><br>В тексте: <span lang="ja" data-reading-ruby>'+escape(result.evidence)+'</span></p></li>').join('')+'</ol>';
+    updateRuby();
   });
   app.addEventListener('reset',event=>{
     if(event.target.matches('[data-reading-quiz]'))event.target.querySelector('[data-reading-grade]').replaceChildren();

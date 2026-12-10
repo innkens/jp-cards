@@ -11,7 +11,7 @@ export function writeLocal(key,value) {
   catch { return false; }
 }
 export const settingsKey='jp-speech.tts.settings.v1';
-export const speechSettings={rate:1,rateRu:1,voice:'',voiceRu:'',pitch:1,volume:1,sentencePause:0.3,paragraphPause:0.8,highlight:true};
+export const speechSettings={rate:1,rateRu:1,voice:'',voiceRu:'',pitch:1,volume:1,sentencePause:0.3,paragraphPause:0.8,highlight:false};
 export const japaneseRateMinimum=0.2;
 const limits={rate:[japaneseRateMinimum,2],rateRu:[0.5,2],pitch:[0.5,2],volume:[0,1],sentencePause:[0,2],paragraphPause:[0,3]};
 export function configure(values) {

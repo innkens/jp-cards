@@ -1,5 +1,6 @@
 import {clean,tokenize} from '../core.mjs';
 import * as tts from './tts.mjs';
+import {withDeadline} from '../deadline.mjs';
 import * as stt from './stt.mjs';
 import {kanaRows,kanaPunctuation,kana} from '../keyboard.mjs';
 import {pronunciationGuide} from './pronunciation-guide.mjs';
@@ -54,7 +55,7 @@ export function pronunciation(){
     +'<details class="compact-disclosure" '+(mobile?'':'open')+'><summary>Скорость · японский <span data-rate-summary>'+outputValue('rate',tts.speechSettings.rate)+'</span></summary>'
     +'<div class="pronunciation compact-settings"><div>'+slider('rate')+voiceSelect('ja')+'</div><div>'+slider('rateRu')+voiceSelect('ru')+'</div></div></details>'
     +'<details class="full-speech"><summary>Все настройки</summary><div class="pronunciation">'+['pitch','volume','sentencePause','paragraphPause'].map(slider).join('')+'</div>'
-    +[['highlight','Подсветка'],['scroll','Автопрокрутка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
+    +[['highlight','Подсветка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
     +'</details></section>';
 }
 function rubyHtml(markup){
@@ -117,7 +118,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
       +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Вставить пример','example')+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
       +'<details class="section"><summary>Японская клавиатура</summary><div class="row">'+button('Хирагана','inline-kana','data-script="hiragana" aria-pressed="'+(keyboardScript==='hiragana')+'"')+button('Катакана','inline-kana','data-script="katakana" aria-pressed="'+(keyboardScript==='katakana')+'"')+'</div><div id="inline-kana" class="inline-kana"></div></details>'
-      +'<div class="row" role="group" aria-label="Отображение текста">'+button('Только текст','text-only','aria-pressed="'+!voiceState.showTranslation+'"')+button('Предложение + перевод','show-translation','aria-pressed="'+voiceState.showTranslation+'"')+'</div>'
+      +'<label class="check"><input type="checkbox" id="show-translation" '+(voiceState.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
       +'<label class="check"><input type="checkbox" id="show-ruby" '+(voiceState.ruby?'checked':'')+'> Показать с фуриганой</label><div id="annotation-status" role="status"></div>'
       +'<div id="translation-controls" '+(voiceState.showTranslation?'':'hidden')+'><div class="row">'+button('Перевести','translate')+'<p class="muted" id="translation-status" role="status"></p></div><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод, по одному предложению на строку<textarea id="manual-translation" lang="ru" rows="3">'+e(voiceState.translationText)+'</textarea></label></details></div></div>'
       +'<div id="speak-preview" class="speech-preview jp" lang="ja"></div>'
@@ -131,7 +132,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       +'<details class="tts-shortcuts"><summary>Сочетания клавиш</summary><p class="muted">Пробел или Ctrl+Enter — пуск и пауза. S или Esc — стоп. Стрелки ← → — соседнее предложение. R — повтор. F — полноэкранное чтение. + и − — скорость.</p></details></section></section>'
       +'<aside class="tts-options"><section class="panel"><h2>Темп чтения</h2><div class="tts-ranges">'+slider('rate')+slider('sentencePause')+slider('paragraphPause')+'</div>'
       +'<details class="full-speech"><summary>Дополнительные настройки</summary><div class="pronunciation">'+slider('pitch')+slider('volume')+'</div>'
-      +[['highlight','Подсветка'],['scroll','Автопрокрутка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
+      +[['highlight','Подсветка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
       +'</details><small>Для японского используется облачная озвучка Chirp 3: HD, если она доступна. Голос из настроек браузера включается при сбое облачной озвучки.</small></section>'
       +'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'+pronunciationGuide()+listeningNotes();
     paintKeyboard();
@@ -176,16 +177,30 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     const options={sourceLanguage:'ja',targetLanguage:'ru'};
     let translator;
     try{
-      if(!globalThis.Translator||await globalThis.Translator.availability(options)==='unavailable')throw Error();
-      job.signal.throwIfAborted();
-      translator=await globalThis.Translator.create({...options,signal:job.signal});
-      const lines=[];
-      for(const part of parts){
-        const line=await translator.translate(part.text,{signal:job.signal});
-        lines.push(line.replace(/\s+/gu,' ').trim());
+      let lines;
+      try{
+        lines=await withDeadline(6500,job.signal,async signal=>{
+          if(!globalThis.Translator||await globalThis.Translator.availability(options)!=='available')throw Error();
+          signal.throwIfAborted();
+          const instance=await globalThis.Translator.create({...options,signal});
+          if(signal.aborted){instance.destroy();signal.throwIfAborted();}
+          translator=instance;
+          const output=[];
+          for(const part of parts)output.push(await translator.translate(part.text,{signal}));
+          return output;
+        });
+      }catch{
+        job.signal.throwIfAborted();
+        lines=await withDeadline(18000,job.signal,async signal=>{
+          const response=await fetch('/api/learning/translation',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({lines:parts.map(part=>part.text)}),signal});
+          if(!response.ok)throw Error();
+          return response.json();
+        });
       }
       job.signal.throwIfAborted();
-      setTranslation(lines.join('\n'));translationMessage='Перевод готов.';paintPreview();
+      if(!Array.isArray(lines)||lines.length!==parts.length||lines.some(line=>typeof line!=='string'||!line.trim()))throw Error();
+      setTranslation(lines.map(line=>line.replace(/\s+/gu,' ').trim()).join('\n'));translationMessage='Перевод готов.';paintPreview();
     }catch{
       if(!job.signal.aborted){
         translationMessage='Автоматический перевод недоступен. Можно ввести перевод вручную.';
@@ -199,8 +214,6 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   function showTranslation(show){
     voiceState.showTranslation=show;
     app.querySelector('#translation-controls').hidden=!show;
-    app.querySelector('[data-tool="show-translation"]').setAttribute('aria-pressed',String(show));
-    app.querySelector('[data-tool="text-only"]').setAttribute('aria-pressed',String(!show));
     saveSoon();paintPreview();
   }
   function toggleFullscreen(){
@@ -208,7 +221,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     const control=app.querySelector('#tts-fullscreen');
     control.textContent=active?'Выйти из полноэкранного режима':'На весь экран';
     control.setAttribute('aria-pressed',String(active));
-    if(active){returnFocus=document.activeElement;control.focus({preventScroll:true});paintPreview(true);}
+    if(active){returnFocus=document.activeElement;control.focus({preventScroll:true});paintPreview();}
     else{(returnFocus??control).focus({preventScroll:true});returnFocus=null;}
   }
   function moveSentence(offset,only=false){
@@ -255,7 +268,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(!voiceState.ruby||markupText!==voiceState.text)return [];
     return markup.length===itemList.length&&markup.every((part,i)=>part.map(token=>token.base).join('')===itemList[i].text)?markup:[];
   }
-  function paintPreview(scrollToActive=false){
+  function paintPreview(){
     const preview=app.querySelector('#speak-preview');
     if(!preview)return;
     const marked=markedItems(), translations=voiceState.translationText.split(/\r?\n/u);
@@ -280,13 +293,10 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
         const {index,length}=boundary;
         text=e(item.text.slice(0,index))+'<u>'+e(item.text.slice(index,index+length))+'</u>'+e(item.text.slice(index+length));
       }else text=e(item.text);
-      const line='<button type="button" lang="ja" class="sentence '+(mark?'reading-now':'')+'" data-tool="sentence" data-index="'+i+'">'+text+'</button>';
+      const line='<button type="button" lang="ja" class="sentence '+(mark?'reading-now':'')+'" '+(mark?'aria-current="true" ':'')+'data-tool="sentence" data-index="'+i+'">'+text+'</button>';
       if(voiceState.showTranslation)return '<div class="tts-bilingual-line'+(item.paragraphEnd?' tts-paragraph-end':'')+'">'+line+(translations[i]?'<div lang="ru" class="tts-translation">'+e(translations[i])+'</div>':'')+'</div>';
       return line+(item.paragraphEnd?'<br>':' ');
     }).join('');
-    if(scrollToActive&&tts.speechSettings.scroll&&step>=0){
-      preview.querySelector('[data-index="'+step+'"]')?.scrollIntoView({block:'nearest',behavior:'instant'});
-    }
   }
   function playbackUi(){
     const play=app.querySelector('#tool-play');
@@ -351,7 +361,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     const items=tts.sentences(text);
     if(!items.length)return;
     tts.playQueue(items,{start:index,only,loop:()=>voiceState.loop,pauseBetween:()=>voiceState.pauseAfter,onState:state=>{playing=state;playbackUi();},onStep:(_item,pos)=>{
-      step=pos;selectedStep=pos;boundary=null;itemList=items;paintPreview(true);playbackUi();
+      step=pos;selectedStep=pos;boundary=null;itemList=items;paintPreview();playbackUi();
     },onBoundary:(position,length)=>{
       const chunk=items[step]?.text??'';
       boundary={index:position,length:length||chunk.slice(position).match(/^[\p{L}\p{N}]+/u)?.[0].length||1};
@@ -408,7 +418,8 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       try{
         const [tokens]=await readings([text]);
         if(revision!==transcriptRevision)return;
-        output.innerHTML=rubyTokens(tokens);output.hidden=false;status.textContent='';
+        output.innerHTML=rubyTokens(tokens);output.hidden=false;
+        status.textContent=tokens.some(token=>!token.reading&&hasKanji(token.base))?'Словарь не определил чтение отдельных кандзи.':'';
       }catch{
         if(revision===transcriptRevision)status.textContent='Не удалось загрузить словарь. Чтобы повторить, включите фуригану ещё раз.';
       }
@@ -516,8 +527,6 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       case 'fullscreen':toggleFullscreen();break;
       case 'share-text':await shareText();break;
       case 'translate':await translateText();break;
-      case 'show-translation':showTranslation(true);break;
-      case 'text-only':showTranslation(false);break;
       case 'say-example':tts.speak(control.dataset.reading,'ja-JP',{},control);break;
       case 'inline-kana':
         keyboardScript=control.dataset.script;
@@ -594,6 +603,11 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(control.id==='transcript'&&view==='stt'){dictation.text=control.value;fragments=[];saveSoon();transcriptStats();}
   });
   app.addEventListener('change',event=>{
+    if(event.target.id==='show-translation'){
+      showTranslation(event.target.checked);
+      if(event.target.checked&&!voiceState.translationText)void translateText();
+      return;
+    }
     if(event.target.id==='transcript-ruby'){
       dictation.ruby=event.target.checked;saveSoon();updateTranscriptReading();return;
     }

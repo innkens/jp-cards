@@ -1,3 +1,5 @@
+import {withDeadline} from '../deadline.mjs';
+
 const Recognition=globalThis.SpeechRecognition??globalThis.webkitSpeechRecognition;
 export const recognitionAvailable=()=>Boolean(Recognition);
 let active=null;
@@ -13,7 +15,7 @@ export function stopRecognition({discard=false,immediate=false}={}){
 }
 const errors={
  'not-allowed':'Доступ к микрофону запрещён. Разрешите его в настройках сайта и попробуйте снова.',
- 'service-not-allowed':'Доступ к микрофону запрещён. Разрешите его в настройках сайта и попробуйте снова.',
+ 'service-not-allowed':'Браузер запретил сервис распознавания. Проверьте разрешение на микрофон или откройте сайт в отдельной вкладке Chrome или Edge.',
  'network':'Сервис распознавания браузера недоступен. Откройте сайт в актуальном Chrome с японским языковым пакетом или введите текст вручную.',
  'audio-capture':'Микрофон не найден.',
  'no-speech':'Ничего не услышали. Попробуйте ещё раз ближе к микрофону.'
@@ -22,12 +24,13 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd,preferLo
   stopRecognition({discard:true,immediate:true});
   if(!globalThis.isSecureContext){onError('insecure','Для записи нужен HTTPS.');return false;}
   if(!Recognition){onError('unsupported','Браузер не поддерживает распознавание речи. Откройте в Chrome или Edge, либо введите текст вручную.');return false;}
-  const session={wanted:true,engine:null,onState,local:false,finals:0,emptyRestarts:0};
+  const session={wanted:true,engine:null,onState,local:false,finals:0,emptyRestarts:0,controller:new AbortController()};
   active=session;
   const valid=()=>active===session;
   session.dispose=(discard=false)=>{
     if(!valid())return;
-    active=null;clearTimeout(session.restart);clearTimeout(session.fallback);clearInterval(session.meter);
+    active=null;session.controller.abort();clearTimeout(session.restart);clearTimeout(session.fallback);
+    clearTimeout(session.startTimer);clearInterval(session.meter);
     const engine=session.engine;
     if(engine){
       engine.onresult=null;engine.onerror=null;engine.onend=null;engine.onstart=null;
@@ -39,13 +42,20 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd,preferLo
   };
   const start=()=>{
     if(!valid()||!session.wanted)return;
-    const engine=new Recognition(), committed=new Set();
+    let engine;
+    try{engine=new Recognition();}catch{onError('start','Не удалось запустить микрофон.');session.dispose();return;}
+    const committed=new Set();
     session.engine=engine;
     engine.lang='ja-JP';engine.continuous=true;engine.interimResults=true;engine.maxAlternatives=1;
     if(session.local)engine.processLocally=true;
-    engine.onstart=()=>{if(valid())onState('recording');};
+    engine.onstart=()=>{
+      if(!valid()||session.engine!==engine)return;
+      clearTimeout(session.startTimer);
+      onState('recording');startMeter();
+    };
     engine.onresult=event=>{
       if(!valid()||session.engine!==engine)return;
+      clearTimeout(session.startTimer);
       for(let i=event.resultIndex;i<event.results.length;i++){
         const result=event.results[i];
         if(result.isFinal&&!committed.has(i)){
@@ -56,15 +66,18 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd,preferLo
     };
     engine.onerror=event=>{
       if(!valid()||session.engine!==engine||event.error==='aborted')return;
-      const localPackageError=session.local&&['language-not-supported','service-not-allowed'].includes(event.error);
-      const message=localPackageError
-        ?'Японский языковой пакет недоступен. Нажмите «Микрофон», чтобы повторить проверку, или введите текст вручную.'
-        :errors[event.error]??'Не удалось распознать речь.';
-      onError(localPackageError?'local-package':event.error,message);
+      clearTimeout(session.startTimer);
+      if(session.local&&['language-not-supported','network','service-not-allowed'].includes(event.error)){
+        session.local=false;session.engine=null;engine.onend=null;
+        try{engine.abort();}catch{}
+        onState('preparing');start();return;
+      }
+      onError(event.error,errors[event.error]??'Не удалось распознать речь.');
       if(event.error!=='no-speech'){session.wanted=false;session.dispose();}
     };
     engine.onend=()=>{
       if(!valid()||session.engine!==engine)return;
+      clearTimeout(session.startTimer);
       session.engine=null;onInterim('');
       if(session.wanted){
         session.emptyRestarts=committed.size?0:session.emptyRestarts+1;
@@ -73,12 +86,15 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd,preferLo
       }
       session.dispose();
     };
+    session.startTimer=setTimeout(()=>{
+      if(!valid()||session.engine!==engine)return;
+      onError('start-timeout','Микрофон не запустился. Проверьте, не ожидает ли браузер разрешения, и попробуйте снова.');
+      session.dispose();
+    },9000);
     try{engine.start();}catch{onError('start','Не удалось запустить микрофон.');session.dispose();}
   };
-  function begin(){
-    if(!valid())return;
-    onState('recording');
-    if(onLevel&&globalThis.AudioContext&&navigator.mediaDevices?.getUserMedia){
+  function startMeter(){
+    if(onLevel&&!session.audio&&globalThis.AudioContext&&globalThis.navigator?.mediaDevices?.getUserMedia){
       const audio=new AudioContext();
       session.audio=audio;audio.resume().catch(()=>{});
       navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
@@ -94,23 +110,22 @@ export function record({onState,onFinal,onInterim,onLevel,onError,onEnd,preferLo
         },85);
       }).catch(()=>{});
     }
-    start();
   }
+  onState('preparing');
   if(preferLocal&&typeof Recognition.available==='function'){
     const options={langs:['ja-JP'],processLocally:true};
-    onState('preparing');
     void (async()=>{
       try{
-        const state=await Recognition.available(options);
+        const state=await withDeadline(1800,session.controller.signal,()=>Recognition.available(options));
         if(!valid())return;
         session.local=state==='available';
         if(['downloadable','downloading'].includes(state)&&typeof Recognition.install==='function'){
-          session.local=await Recognition.install(options);
+          session.local=await withDeadline(12000,session.controller.signal,()=>Recognition.install(options));
         }
       }catch{}
-      begin();
+      start();
     })();
-  }else begin();
+  }else start();
   return valid();
 }
 export const normalizeJapanese=text=>text.normalize('NFKC').replace(/[ァ-ヶ]/gu,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/[\p{P}\p{Z}\s]/gu,'');

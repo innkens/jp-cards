@@ -17,14 +17,23 @@ function loadDictionary(){
 const kanji=/[\p{Script=Han}々]/u;
 const hiragana=text=>text.replace(/[ァ-ヶ]/gu,char=>String.fromCharCode(char.charCodeAt(0)-0x60));
 const escapeRegex=text=>text.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&');
+const variants={'髙':'高','𠮷':'吉','﨑':'崎','邉':'辺','邊':'辺'};
 
 export function annotate(tokenizer,text){
   const result=[];
   for(const line of text.split(/(\r\n|\r|\n)/u)){
     if(!kanji.test(line)){result.push({base:line});continue;}
-    const tokens=tokenizer.tokenize(line);
-    if(tokens.map(token=>token.surface_form).join('')!==line){result.push({base:line});continue;}
-    for(const {surface_form:base,reading} of tokens){
+    const original=Array.from(line);
+    const normalized=original.map(char=>variants[char]??char);
+    const tokens=tokenizer.tokenize(normalized.join(''));
+    let cursor=0;
+    for(const {surface_form,reading} of tokens){
+      const size=Array.from(surface_form).length;
+      while(cursor<original.length&&normalized.slice(cursor,cursor+size).join('')!==surface_form)
+        result.push({base:original[cursor++]});
+      if(cursor===original.length)break;
+      const base=original.slice(cursor,cursor+size).join('');
+      cursor+=size;
       if(!reading||!kanji.test(base)){result.push({base});continue;}
       const yomi=hiragana(reading);
       const parts=base.match(/[\p{Script=Han}々]+|[^\p{Script=Han}々]+/gu);
@@ -33,6 +42,7 @@ export function annotate(tokenizer,text){
       if(match)result.push(...parts.map(part=>kanji.test(part)?{base:part,reading:match[index++]}:{base:part}));
       else result.push({base,reading:yomi});
     }
+    if(cursor<original.length)result.push({base:original.slice(cursor).join('')});
   }
   return result;
 }

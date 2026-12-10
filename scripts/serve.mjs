@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {Readable} from 'node:stream';
 import {recognizeTegaki} from '../server/tegaki.mjs';
 import {synthesizeJapanese} from '../server/japanese-speech.mjs';
+import {learning} from '../server/learning.mjs';
 
 if(process.argv.includes('--dev')){
   const build=spawnSync(process.execPath,['scripts/build.mjs'],{stdio:'inherit'});
@@ -16,13 +17,15 @@ const mime={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.js'
 createServer(async (req,res)=>{
   try{
     const url=new URL(req.url??'/','http://localhost');
-    if(url.pathname==='/api/tegaki'||url.pathname==='/api/japanese-speech'){
+    const api={'/api/tegaki':recognizeTegaki,'/api/japanese-speech':synthesizeJapanese,
+      '/api/learning/card':learning,'/api/learning/translation':learning};
+    if(Object.hasOwn(api,url.pathname)){
       url.host=req.headers.host??url.host;
       const body=req.method==='POST'?Readable.toWeb(req):undefined;
       const disconnected=new AbortController();
       res.on('close',()=>disconnected.abort());
       const request=new Request(url,{method:req.method,headers:req.headers,body,duplex:'half',signal:disconnected.signal});
-      const response=await (url.pathname==='/api/tegaki'?recognizeTegaki(request):synthesizeJapanese(request,process.env));
+      const response=await (url.pathname==='/api/tegaki'?recognizeTegaki(request):api[url.pathname](request,process.env));
       res.writeHead(response.status,Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
       return;

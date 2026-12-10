@@ -56,7 +56,14 @@ git push origin v1.0.0
 
 ## Публикация
 
-Текущая версия сайта размещена в [Sites](https://nihongo-notebook-8d42.etherealhorse2.chatgpt.site/). Workflow GitHub Pages собирает сайт из `main` после включения GitHub Actions в настройках Pages и установки переменной репозитория `PAGES_ENABLED=true`. `SITE_BASE` подставляется из конфигурации Pages. Секреты для этого workflow не требуются.
+Рабочий сайт размещён в [Sites](https://nihongo-notebook-8d42.etherealhorse2.chatgpt.site/). Публикация в Sites выполняется отдельно от push в GitHub. При выпуске фиксируйте SHA исходников и SHA публикации Sites и сверяйте номер версии в подвале сайта. GitHub Pages сейчас выключен. Его workflow предназначен для отдельной статической сборки.
+
+## Источники и условия использования
+
+- Условия использования исходного кода указаны в [LICENSE](LICENSE).
+- Источники чтений и траекторий кандзи и их лицензии перечислены в [уведомлении KANJIDIC2 и KanjiVG](src/kanji-data/NOTICE.md).
+- Материалы Minna no Nihongo принадлежат их правообладателям. Записи воспроизводятся по адресам издателя. [Каталог 3A Corporation](https://www.3anet.co.jp/en/series.html) · [Подключение аудио](MINNA-AUDIO.md).
+- В опубликованной сборке Sites отдельные записи используют голос **VOICEVOX:四国めたん**. [Условия использования голоса](https://voicevox.hiroshiba.jp/product/shikoku_metan/).
 
 ## Ограничения
 

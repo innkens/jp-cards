@@ -118,6 +118,11 @@ function chips() {
 function home() {
   return '<div class="home-brand"><p lang="ja">おはよう</p><h1>Охаёшечки</h1><p class="muted">Тетрадь японского языка</p></div>'
     +'<h2>Мои колоды</h2>'
+    +'<details><summary>Как пользоваться карточками</summary><ol>'
+    +'<li>Нажмите «Новая колода», задайте название и откройте колоду.</li>'
+    +'<li>Нажмите «Добавить слова», введите по одному японскому слову на строку, выберите уровень и нажмите «Создать карточки».</li>'
+    +'<li>В режиме «Учить» вспомните значение, покажите ответ и оцените, насколько легко вспомнили слово. В режиме «Слушать» можно прослушать карточки подряд.</li>'
+    +'</ol></details>'
     +(loadError?'<p class="error">'+esc(loadError)+'</p>':'')
     +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+'</div>'
     +'<div class="row toolbar"><input type="search" id="deck-search" value="'+esc(deckQuery)+'" placeholder="Поиск по названию" aria-label="Поиск по названию колоды">'

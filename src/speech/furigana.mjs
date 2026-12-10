@@ -18,6 +18,7 @@ const kanji=/[\p{Script=Han}々]/u;
 const hiragana=text=>text.replace(/[ァ-ヶ]/gu,char=>String.fromCharCode(char.charCodeAt(0)-0x60));
 const escapeRegex=text=>text.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&');
 const variants={'髙':'高','𠮷':'吉','﨑':'崎','邉':'辺','邊':'辺'};
+const numeral=/[\p{Nd}〇零一二三四五六七八九十百千万億兆壱弐参拾]/u;
 
 export function annotate(tokenizer,text){
   const result=[];
@@ -27,12 +28,20 @@ export function annotate(tokenizer,text){
     const normalized=original.map(char=>variants[char]??char);
     const tokens=tokenizer.tokenize(normalized.join(''));
     let cursor=0;
-    for(const {surface_form,reading} of tokens){
+    for(let tokenIndex=0;tokenIndex<tokens.length;tokenIndex++){
+      const {surface_form,reading}=tokens[tokenIndex];
       const size=Array.from(surface_form).length;
       while(cursor<original.length&&normalized.slice(cursor,cursor+size).join('')!==surface_form)
         result.push({base:original[cursor++]});
       if(cursor===original.length)break;
       const base=original.slice(cursor,cursor+size).join('');
+      const next=tokens[tokenIndex+1]?.surface_form;
+      if(base==='三'&&(next==='日'||next==='日間')&&!numeral.test(original[cursor-1]??'')
+        &&original.slice(cursor+1,cursor+1+next.length).join('')===next){
+        result.push({base:base+next,reading:next==='日'?'みっか':'みっかかん'});
+        cursor+=1+next.length;tokenIndex++;
+        continue;
+      }
       cursor+=size;
       if(!reading||!kanji.test(base)){result.push({base});continue;}
       const yomi=hiragana(reading);

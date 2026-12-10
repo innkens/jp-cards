@@ -244,6 +244,16 @@ test('the site dictionary annotates Japanese words and preserves kana, line brea
   assert.equal(marked.map(token=>token.base).join(''),names);
   assert.ok(marked.some(({base,reading})=>base==='𠮷田'&&reading==='よしだ'));
   assert.ok(marked.some(({base,reading})=>base==='髙橋'&&reading==='たかはし'));
+  for(const [text,base,reading] of [
+    ['五月三日に出発します。','三日','みっか'],['三日間、学校に行きます。','三日間','みっかかん'],
+    ['三日月が見えます。','三日月','みかづき']
+  ]){
+    const tokens=annotate(tokenizer,text);
+    assert.equal(tokens.map(token=>token.base).join(''),text);
+    assert.ok(tokens.some(token=>token.base===base&&token.reading===reading),text);
+  }
+  const thirteen=annotate(tokenizer,'十三日');
+  assert.equal(thirteen.map(token=>token.reading??token.base).join(''),'じゅうさんにち');
 });
 test('learning endpoints return aligned translation and generated card data',async()=>{
   const request=(tool,data)=>new Request('https://example.test/api/learning/'+tool,{method:'POST',

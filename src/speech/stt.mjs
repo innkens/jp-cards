@@ -16,14 +16,14 @@ export function stopRecognition({discard=false,immediate=false}={}){
 const errors={
  'not-allowed':'Доступ к микрофону запрещён. Разрешите его в настройках сайта и попробуйте снова.',
  'service-not-allowed':'Браузер запретил сервис распознавания. Проверьте разрешение на микрофон или откройте сайт в отдельной вкладке Chrome или Edge.',
- 'network':'Сервис распознавания браузера недоступен. Откройте сайт в актуальном Chrome с японским языковым пакетом или введите текст вручную.',
+ 'network':'Сервис распознавания браузера недоступен. Откройте сайт в актуальном Chrome с японским языковым пакетом.',
  'audio-capture':'Микрофон не найден.',
  'no-speech':'Ничего не услышали. Попробуйте ещё раз ближе к микрофону.'
 };
 export function record({onState,onFinal,onInterim,onLevel,onError,onEnd,preferLocal=false}){
   stopRecognition({discard:true,immediate:true});
   if(!globalThis.isSecureContext){onError('insecure','Для записи нужен HTTPS.');return false;}
-  if(!Recognition){onError('unsupported','Браузер не поддерживает распознавание речи. Откройте в Chrome или Edge, либо введите текст вручную.');return false;}
+  if(!Recognition){onError('unsupported','Браузер не поддерживает распознавание речи. Откройте сайт в Chrome или Edge.');return false;}
   const session={wanted:true,engine:null,onState,local:false,finals:0,emptyRestarts:0,controller:new AbortController()};
   active=session;
   const valid=()=>active===session;

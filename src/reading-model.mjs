@@ -1,4 +1,4 @@
-export const levels=['A1','A2','B1','B2','C1'];
+export const levels=['N5','N4','N3','N2','N1'];
 export const topics={
   daily:'Повседневная жизнь',housing:'Жильё и аренда',shops:'Магазины и услуги',
   travel:'Путешествия и транспорт',health:'Здоровье',study:'Учёба',work:'Работа',

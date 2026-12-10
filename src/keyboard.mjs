@@ -162,7 +162,14 @@ export function setupKeyboard(app,{notify,send}) {
     mount(){
       app.innerHTML='<h1>Японская клавиатура</h1><section class="panel keyboard-panel">'+
         '<label class="field">'+keyboardText.text+'<textarea id="keyboard-text" lang="ja" rows="4">'+esc(text)+'</textarea></label>'+
-        '<div class="jp-keyboard" data-jp-keyboard></div></section>';
+        '<div class="jp-keyboard" data-jp-keyboard></div>'+
+        '<p class="muted section">Печатайте ромадзи — латиница сама превращается в кану: ka → か, shi → し, kka → っか. С Shift — катакана, клавиша дефиса печатает ー.</p></section>'+
+        '<section class="panel section keyboard-panel" aria-labelledby="keyboard-help"><h2 id="keyboard-help">Как пользоваться клавиатурой</h2><ol>'+
+        '<li><strong>Нажимайте клавиши</strong><p>Мышью или пальцем — буквы появятся в поле выше. Shift печатает заглавные и знаки в углу клавиши, двойное нажатие включает Caps Lock.</p></li>'+
+        '<li><strong>Или печатайте на своей клавиатуре</strong><p>Когда включено «Печатать с клавиатуры компьютера», японский набирается ромадзи: ka превращается в か, с Shift — в катакану. Ничего не нужно устанавливать.</p></li>'+
+        '<li><strong>Послушайте текст</strong><p>«Слушать» открывает текст в озвучке, где его прочитает вслух естественный голос, — так удобно проверить написание и произношение.</p></li>'+
+        '<li><strong>Скопируйте и вставьте</strong><p>Скопируйте текст и вставьте его в сообщение, письмо, поиск или документ. Текст остаётся в этом браузере, пока вы его не очистите.</p></li>'+
+        '</ol></section>';
       editor=mountJapaneseKeyboard(app.querySelector('[data-jp-keyboard]'),app.querySelector('#keyboard-text'),{
         notify,listen:send,onEdit:value=>{text=value;writeLocal(key,{text});}
       });

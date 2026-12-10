@@ -10,6 +10,7 @@ const button=(label,action,classes='')=>'<button type="button" class="'+classes+
 const stateKey='jp-reading.catalog.v1';
 const ownKey='jp-reading.draft.v1';
 const rubyKey='jp-reading.ruby.v1';
+const previousLevels={A1:'N5',A2:'N4',B1:'N3',B2:'N2',C1:'N1'};
 const option=(id,label,selected)=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+label+'</option>';
 const textAsset=(name,signal)=>fetch(new URL('./reading-data/'+name,import.meta.url),{signal}).then(response=>{
   if(!response.ok)throw Error();
@@ -19,7 +20,8 @@ const textAsset=(name,signal)=>fetch(new URL('./reading-data/'+name,import.meta.
 export function setupReading(app,{base,notify,open}){
   let lessons,active,saveMedia,setup,attempt,loadedClip,readingMode='idle',playMode='idle',fragment=0;
   let saved=readLocal(stateKey,{})??{};
-  const filter={level:levels.includes(saved.level)?saved.level:'',topic:Object.hasOwn(topics,saved.topic)?saved.topic:'',group:saved.group==='topic'?'topic':'level'};
+  const level=previousLevels[saved.level]??saved.level;
+  const filter={level:levels.includes(level)?level:'',topic:Object.hasOwn(topics,saved.topic)?saved.topic:'',group:saved.group==='topic'?'topic':'level'};
   const draft=readLocal(ownKey,'');
   let own=typeof draft==='string'?draft:'';
   let ruby=readLocal(rubyKey,false)===true,rubyRevision=0,rubyTimer;

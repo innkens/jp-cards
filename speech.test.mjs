@@ -22,7 +22,7 @@ test('all 40 direct reading lessons have original material, valid keys and searc
   assert.equal(lessons.length,40);
   assert.equal(new Set(lessons.map(lesson=>lesson.id)).size,40);
   assert.deepEqual(groupLessons(lessons,{group:'level'}).map(([level,set])=>[level,set.length]),
-    [['A1',8],['A2',7],['B1',9],['B2',8],['C1',8]]);
+    [['N5',8],['N4',7],['N3',9],['N2',8],['N1',8]]);
   assert.deepEqual(groupLessons(lessons,{group:'topic'}).map(([id])=>id),Object.keys(topics));
   for(const lesson of lessons){
     assert.match(await readFile(new URL('./dist/reading/'+lesson.id+'/index.html',import.meta.url),'utf8'),/data-action="reading"/u);
@@ -37,7 +37,7 @@ test('all 40 direct reading lessons have original material, valid keys and searc
     assert.ok(checked.every(q=>q.correct));
     assert.equal(gradeAnswers(lesson.questions,[]).filter(q=>q.correct).length,0);
   }
-  const selected=groupLessons(lessons,{group:'topic',level:'B2',topic:'housing'});
+  const selected=groupLessons(lessons,{group:'topic',level:'N2',topic:'housing'});
   assert.deepEqual(selected.map(([key,set])=>[key,set.map(lesson=>lesson.id)]),[['housing',['window-insulation']]]);
   assert.equal(passage(lessons.find(lesson=>lesson.id==='bakery-order').body).paragraphs[0].speaker,'客');
 });

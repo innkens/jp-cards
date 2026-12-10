@@ -13,7 +13,7 @@ import {versionHistory,showVersion,showWhatsNew} from './version.mjs';
 import {generateCards} from './generate.mjs';
 import {fallbackCard} from './card-fallback.mjs';
 
-const {levels, clean, due, isNew, learned, status, makeCard, makeDeck, fields, migrate, merge, day, review} = core;
+const {levels, clean, due, isNew, learned, status, makeCard, makeDeck, fields, migrate, merge, review} = core;
 const app=document.querySelector('#app');
 const dialog=document.querySelector('#dialog');
 const toast=document.querySelector('#toast');
@@ -116,15 +116,9 @@ function chips() {
   return '<div class="row section" role="group" aria-label="Фильтр по уровню">'+tag('Все уровни','level','all','','aria-pressed="'+(!selected.size)+'"')
     +present.map(level=>tag(level,'level',level,'','aria-pressed="'+selected.has(level)+'"')).join('')+'</div>';
 }
-function streak() {
-  let offset=library.days.includes(stamp(Date.now()))?0:-1;
-  let total=0;
-  while(library.days.includes(stamp(day(Date.now(),offset--)))) total++;
-  return total;
-}
 function home() {
   return '<div class="home-brand"><p lang="ja">おはよう</p><h1>Охаёшечки</h1><p class="muted">Тетрадь японского языка</p></div>'
-    +'<div class="row between"><div><h2>Мои колоды</h2><p class="muted">К повторению сегодня '+count(library.cards,c=>due(c))+' · выучено '+count(library.cards,learned)+' · серия '+streak()+' дн.</p></div></div>'
+    +'<h2>Мои колоды</h2>'
     +(loadError?'<p class="error">'+esc(loadError)+'</p>':'')
     +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+'</div>'
     +'<div class="row toolbar"><input type="search" id="deck-search" value="'+esc(deckQuery)+'" placeholder="Поиск по названию" aria-label="Поиск по названию колоды">'

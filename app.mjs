@@ -358,7 +358,12 @@ function saveDrafts(id,words,level) {
     library.cards.push(draft);
     drafts.push(draft);
   }
-  if(!completed&&!drafts.length) throw Error('Введите японское слово, которого ещё нет в колоде.');
+  if(!completed&&!drafts.length){
+    if(words.some(word=>seen.has(core.inputKey(word)))){
+      dialog.close();go('deck',id);notify('Карточка уже сохранена в колоде.');return;
+    }
+    throw Error('Введите японское слово, которого ещё нет в колоде.');
+  }
   changed();dialog.close();go('deck',id);
   notify('Готовых карточек · '+completed+' · черновиков · '+drafts.length);
   if(!drafts.length)return;
@@ -366,8 +371,8 @@ function saveDrafts(id,words,level) {
     const original=draft.word;
     const suggestion=await fallbackCard(core.inputKey(original),draft.level);
     if(!suggestion?.reading||card(draft.id)!==draft||!draft.draft||draft.word!==original||draft.reading)return;
-    const {word,reading,readingRu}=makeCard(suggestion,id);
-    Object.assign(draft,{word,reading,readingRu});
+    const {word,reading,readingRu,explanationTranslation}=makeCard(suggestion,id);
+    Object.assign(draft,{word,reading,readingRu,explanationTranslation});
     changed();
   })).then(()=>{
     if(page==='deck'&&deckId===id&&!dialog.open)render();
@@ -410,7 +415,9 @@ function addWords(id,preset='',levelOverride,completing=false) {
             const existing=cards.find(c=>c.draft&&core.inputKey(c.word)===word);
             const duplicate=cards.some(c=>c.id!==existing?.id&&(core.duplicateKey(c)===core.duplicateKey(fresh)||(row.draft&&core.inputKey(c.word)===word)));
             if(existing&&row.draft&&completing) {
-              failure.push(word);message='ИИ сейчас недоступен. Черновик сохранён.';
+              for(const key of ['reading','readingRu','explanationTranslation'])if(!existing[key]&&fresh[key])existing[key]=fresh[key];
+              if(!existing.word.includes('{')&&row.word.includes('{'))existing.word=row.word;
+              changed();drafts++;message='Черновик сохранён. Доступные словарные данные добавлены.';
             }else if(duplicate||(existing&&row.draft))skipped++;
             else {
               if(existing)Object.assign(existing,row,{draft:false,readingRu:fresh.readingRu,explanationRu:fresh.explanationRu});

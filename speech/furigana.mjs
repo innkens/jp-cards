@@ -58,6 +58,18 @@ export function annotate(tokenizer,text){
 
 export async function readings(lines){
   if(!lines.some(line=>kanji.test(line)))return lines.map(base=>[{base}]);
+  const sign=lines.length===1?lines[0].trim():'';
+  if(/^\p{Script=Han}$/u.test(sign)){
+    try{
+      const shard=(sign.codePointAt(0)>>8).toString(16);
+      const response=await fetch(new URL('../kanji-data/'+shard+'.json',import.meta.url));
+      if(response.ok){
+        const entry=(await response.json())[sign];
+        const reading=entry?.kun?.find(value=>!/[.\-]/u.test(value))??entry?.on?.[0];
+        if(reading)return [[{base:lines[0],reading:hiragana(reading)}]];
+      }
+    }catch{}
+  }
   const tokenizer=await loadDictionary();
   return lines.map(line=>annotate(tokenizer,line));
 }

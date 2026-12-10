@@ -49,13 +49,40 @@ function accessToken(secret,fetcher) {
   })().catch(error=>{if(tokenRequest===job)tokenRequest=null;throw error;});
   return job.promise;
 }
+async function voicevoxSpeech(input,env,request,fetcher) {
+  const base=new URL(env.VOICEVOX_URL);
+  const speaker=env.VOICEVOX_SPEAKER_ID;
+  if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash||!/^\d+$/u.test(speaker)||!env.VOICEVOX_TOKEN)
+    return new Response(null,{status:503,headers:{'X-Japanese-Speech':'unconfigured'}});
+  const endpoint=path=>new URL(base.href.replace(/\/$/u,'')+'/'+path);
+  const headers={Authorization:'Bearer '+env.VOICEVOX_TOKEN};
+  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(10000)]);
+  const query=endpoint('audio_query');
+  query.searchParams.set('speaker',speaker);
+  query.searchParams.set('text',typeof input.reading==='string'&&kana.test(input.reading)&&!/[!^]/u.test(input.reading)?input.reading:input.text);
+  const analyzed=await fetcher(query,{method:'POST',headers,signal,redirect:'error'});
+  if(!analyzed.ok)return new Response(null,{status:502});
+  const parameters=await analyzed.json();
+  if(!Array.isArray(parameters?.accent_phrases))return new Response(null,{status:502});
+  parameters.speedScale=clamp(input.rate,.25,2);
+  parameters.pitchScale=.15*Math.log2(clamp(input.pitch,.5,2));
+  const synthesis=endpoint('synthesis');
+  synthesis.searchParams.set('speaker',speaker);
+  const audio=await fetcher(synthesis,{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+    body:JSON.stringify(parameters),signal,redirect:'error'});
+  if(!audio.ok||!audio.body||!/^audio\/(?:x-)?wav(?:\s*;|$)/iu.test(audio.headers.get('Content-Type')??''))
+    return new Response(null,{status:502});
+  return new Response(audio.body,{headers:{'Content-Type':'audio/wav','Cache-Control':'private, no-store'}});
+}
+
 export async function synthesizeJapanese(request,env,fetcher=fetch) {
   if(request.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST'}});
   const origin=request.headers.get('Origin');
   if(origin&&origin!==new URL(request.url).origin)return new Response(null,{status:403});
-  if(!env.GOOGLE_TTS_SERVICE_ACCOUNT_JSON)return new Response(null,{status:503,headers:{'X-Japanese-Speech':'unconfigured'}});
+  if(!env.VOICEVOX_URL&&!env.GOOGLE_TTS_SERVICE_ACCOUNT_JSON)
+    return new Response(null,{status:503,headers:{'X-Japanese-Speech':'unconfigured'}});
   if(!request.headers.get('Content-Type')?.startsWith('application/json'))return new Response(null,{status:415});
-  let payload;
+  let input;
   try {
     const reader=request.body.getReader();
     const chunks=[];
@@ -67,8 +94,15 @@ export async function synthesizeJapanese(request,env,fetcher=fetch) {
       if(length>4096){void reader.cancel();return new Response(null,{status:413});}
       chunks.push(value);
     }
-    payload=japaneseSpeechPayload(JSON.parse(await new Blob(chunks).text()),env.GOOGLE_TTS_VOICE||'ja-JP-Chirp3-HD-Aoede');
+    input=JSON.parse(await new Blob(chunks).text());
   }catch{return new Response(null,{status:400});}
+  if(typeof input?.text!=='string'||!input.text.trim()||encoder.encode(input.text).length>1500)
+    return new Response(null,{status:400});
+  if(env.VOICEVOX_URL){
+    try{return await voicevoxSpeech(input,env,request,fetcher);}
+    catch{return new Response(null,{status:502});}
+  }
+  const payload=japaneseSpeechPayload(input,env.GOOGLE_TTS_VOICE||'ja-JP-Chirp3-HD-Aoede');
   if(!payload)return new Response(null,{status:400});
   try {
     const token=await accessToken(env.GOOGLE_TTS_SERVICE_ACCOUNT_JSON,fetcher);

@@ -13,7 +13,7 @@ export async function getJapaneseClip(text,reading,rate,pitch,signal) {
   if(response.status===503&&response.headers.get('X-Japanese-Speech')==='unconfigured')unavailable=true;
   if(!response.ok)return null;
   const blob=await response.blob();
-  if(signal.aborted||blob.type!=='audio/mpeg'||!blob.size)return null;
+  if(signal.aborted||!['audio/mpeg','audio/wav'].includes(blob.type)||!blob.size)return null;
   if(cache.size>=32)cache.delete(cache.keys().next().value);
   cache.set(key,blob);
   return blob;

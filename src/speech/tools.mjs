@@ -392,15 +392,15 @@ export function setupTools({app,notify,go,onScore,browseCard}){
 
   const micLabels={idle:'Готов',preparing:'Подготавливаю японское распознавание',recording:'Слушаю',processing:'Обрабатываю'};
   function micPanel(){
-    const warning=!globalThis.isSecureContext?'Для записи нужен HTTPS.':!stt.recognitionAvailable()?'Браузер не поддерживает распознавание речи. Откройте в Chrome или Edge, либо введите текст вручную.':'';
+    const warning=!globalThis.isSecureContext?'Для записи нужен HTTPS.':!stt.recognitionAvailable()?'Браузер не поддерживает распознавание речи. Откройте сайт в Chrome или Edge.':'';
     return (warning?'<p class="panel muted">'+e(warning)+'</p>':'')+'<div class="row mic-row">'
       +button('Микрофон','microphone','class="primary mic-button" id="mic-button" aria-pressed="false" '+(warning?'disabled':''))
       +'<span id="mic-state" role="status">Готов</span><span id="mic-time">0:00</span><meter id="mic-level" min="0" max="1" value="0" aria-label="Громкость микрофона"></meter></div>'
       +'<p id="mic-message" role="status"></p><div id="mic-interim" lang="ja" aria-live="polite"></div>';
   }
   function renderStt(){
-    app.innerHTML='<h1>Речь в текст</h1><p class="muted">Нажмите «Микрофон» и говорите по-японски. Расшифровку можно отредактировать, скопировать или озвучить.</p><div class="tools-grid"><section class="panel">'+micPanel()
-      +'<label class="field">Расшифровка<textarea lang="ja" id="transcript" rows="9" placeholder="Продиктуйте японский текст или введите его вручную">'+e(dictation.text)+'</textarea></label>'
+    app.innerHTML='<h1>Речь в текст</h1><p class="muted">Нажмите «Микрофон» и говорите по-японски. Расшифровку можно скопировать или озвучить.</p><div class="tools-grid"><section class="panel">'+micPanel()
+      +'<label class="field">Расшифровка<textarea lang="ja" id="transcript" rows="9" readonly placeholder="Здесь появится надиктованный текст">'+e(dictation.text)+'</textarea></label>'
       +'<label class="check"><input type="checkbox" id="transcript-ruby" '+(dictation.ruby?'checked':'')+'> Показать с фуриганой</label><p id="transcript-ruby-status" role="status"></p><div id="transcript-reading" class="speech-preview jp transcript-reading" lang="ja" hidden></div>'
       +'<label class="check"><input type="checkbox" id="transcript-show-translation" '+(dictation.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
       +'<div id="transcript-translation-controls" '+(dictation.showTranslation?'':'hidden')+'><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод<textarea id="transcript-manual-translation" lang="ru" rows="3">'+e(dictation.manualText)+'</textarea></label></details><div id="transcript-translation" class="transcript-reading" lang="ru">'+e(dictation.manualText)+'</div></div>'
@@ -602,7 +602,6 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     if(control.id==='speech-draft'&&voiceState.text!==control.value){
       setText(control.value,null,'',true);
     }
-    if(control.id==='transcript'&&view==='stt'){dictation.text=control.value;fragments=[];saveSoon();transcriptStats();}
   });
   app.addEventListener('change',event=>{
     if(event.target.id==='show-translation'){

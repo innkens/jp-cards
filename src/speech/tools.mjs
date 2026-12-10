@@ -118,7 +118,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     persist();mode=null;target=null;result=null;
   }
   function renderTts(){
-    app.innerHTML='<h1>Текст в речь</h1><div class="tools-grid tts-layout"><section class="panel tts-editor">'
+    app.innerHTML='<h1>Текст в речь</h1><p class="muted">Диктуйте по-японски голосом — нажмите «<a href="'+e(new URL('../listen/',import.meta.url).pathname)+'" data-action="stt">Микрофон</a>» и говорите, текст появится мгновенно.</p><div class="tools-grid tts-layout"><section class="panel tts-editor">'
       +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
       +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Вставить пример','example')+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
       +'<details class="section"><summary>Японская клавиатура</summary><div class="jp-keyboard" data-jp-keyboard></div></details>'
@@ -399,7 +399,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       +'<p id="mic-message" role="status"></p><div id="mic-interim" lang="ja" aria-live="polite"></div>';
   }
   function renderStt(){
-    app.innerHTML='<h1>Речь в текст</h1><div class="tools-grid"><section class="panel">'+micPanel()
+    app.innerHTML='<h1>Речь в текст</h1><p class="muted">Нажмите «Микрофон» и говорите по-японски. Расшифровку можно отредактировать, скопировать или озвучить.</p><div class="tools-grid"><section class="panel">'+micPanel()
       +'<label class="field">Расшифровка<textarea lang="ja" id="transcript" rows="9" placeholder="Продиктуйте японский текст или введите его вручную">'+e(dictation.text)+'</textarea></label>'
       +'<label class="check"><input type="checkbox" id="transcript-ruby" '+(dictation.ruby?'checked':'')+'> Показать с фуриганой</label><p id="transcript-ruby-status" role="status"></p><div id="transcript-reading" class="speech-preview jp transcript-reading" lang="ja" hidden></div>'
       +'<label class="check"><input type="checkbox" id="transcript-show-translation" '+(dictation.showTranslation?'checked':'')+'> Показать перевод на русский</label>'

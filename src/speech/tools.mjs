@@ -84,7 +84,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   let transcriptRevision=0, transcriptTimer;
   let playingText='', step=-1, boundary=null, playing='idle', itemList=[], exampleIndex=0;
   let inlineKeyboard;
-  let selectedStep=0, translating=null, translationMessage='', presentedShare='', returnFocus=null;
+  let selectedStep=0, translating=null, translationTimer, translationMessage='', presentedShare='', returnFocus=null;
   let mode=null,mic='idle',recordMessage='',errorCode='',timer=null,started=0,fragments=[],spoken='',interim='',target=null,result=null;
   function saveSoon(){
     clearTimeout(writeTimer);writeTimer=setTimeout(persist,200);
@@ -104,7 +104,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     if(view==='tts'&&globalThis.location){
       const shared=new URLSearchParams(location.hash.slice(1)).get('text');
       if(shared&&shared!==presentedShare&&Array.from(shared).length<=5000){
-        presentedShare=shared;voiceState.text=shared;voiceState.translationText='';voiceState.manualText='';selectedStep=0;saveSoon();
+        cancelTranslation();presentedShare=shared;voiceState.text=shared;voiceState.translationText='';voiceState.manualText='';selectedStep=0;saveSoon();
       }
     }
     if(view==='tts')renderTts();else if(view==='stt')renderStt();else if(view==='dictation')renderPractice();
@@ -124,7 +124,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       +'<details class="section"><summary>Японская клавиатура</summary><div class="jp-keyboard" data-jp-keyboard></div></details>'
       +'<div class="row speech-display-options"><label class="check"><input type="checkbox" id="show-translation" '+(voiceState.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
       +'<label class="check"><input type="checkbox" id="show-ruby" '+(voiceState.ruby?'checked':'')+'> Показать с фуриганой</label></div><div id="annotation-status" role="status"></div>'
-      +'<div id="translation-controls" '+(voiceState.showTranslation?'':'hidden')+'><div class="row">'+button('Перевести','translate')+'<span class="muted" id="translation-status" role="status"></span></div><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод, по одному предложению на строку<textarea id="manual-translation" lang="ru" rows="3">'+e(voiceState.manualText)+'</textarea></label></details></div></div>'
+      +'<div id="translation-controls" '+(voiceState.showTranslation?'':'hidden')+'><div class="muted" id="translation-status" role="status"></div><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод, по одному предложению на строку<textarea id="manual-translation" lang="ru" rows="3">'+e(voiceState.manualText)+'</textarea></label></details></div></div>'
       +'<div id="speak-preview" class="speech-preview jp" lang="ja"></div>'
       +'<section class="tool-player tts-player" aria-label="Плеер"><div class="row">'+button('Озвучить','play','class="primary" id="tool-play"')+button('Стоп','stop','id="tool-stop"')
       +button('Предыдущее','previous-sentence')+button('Повторить','repeat-sentence')+button('Следующее','next-sentence')
@@ -145,15 +145,26 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     paintTranslationStatus();
     updateTts();
     if(voiceState.ruby)requestRuby();
+    scheduleTranslation();
   }
   function paintTranslationStatus(){
     const status=app.querySelector('#translation-status');
     if(!status)return;
     status.textContent=translationMessage;
-    app.querySelector('[data-tool="translate"]').disabled=Boolean(translating)||!voiceState.text.trim()||Array.from(voiceState.text).length>5000;
   }
   function cancelTranslation(){
+    clearTimeout(translationTimer);
     translating?.abort();translating=null;translationMessage='';
+  }
+  function scheduleTranslation(delay=0){
+    clearTimeout(translationTimer);
+    if(view!=='tts'||!voiceState.showTranslation||!voiceState.text.trim()||voiceState.translationText||voiceState.manualText.trim())return;
+    if(Array.from(voiceState.text).length>5000){
+      translationMessage='Автоматический перевод доступен для текста до 5000 символов.';
+      paintTranslationStatus();return;
+    }
+    if(delay)translationTimer=setTimeout(translateText,delay);
+    else void translateText();
   }
   function setTranslation(value){
     voiceState.translationText=value;
@@ -204,6 +215,8 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   function showTranslation(show){
     voiceState.showTranslation=show;
     app.querySelector('#translation-controls').hidden=!show;
+    if(show)scheduleTranslation();
+    else cancelTranslation();
     saveSoon();paintPreview();
   }
   function toggleFullscreen(){
@@ -329,6 +342,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     saveSoon();
     if(view==='tts'){
       updateTts();
+      scheduleTranslation(editing?400:0);
       if(voiceState.ruby){
         if(editing)statisticsTimer=setTimeout(requestRuby,300);
         else requestRuby();
@@ -524,7 +538,6 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       case 'repeat-sentence':moveSentence(0,true);break;
       case 'fullscreen':toggleFullscreen();break;
       case 'share-text':await shareText();break;
-      case 'translate':await translateText();break;
       case 'say-example':tts.speak(control.dataset.reading,'ja-JP',{},control);break;
       case 'tts-clear':setText('');break;
       case 'ruby-retry':requestRuby();break;
@@ -570,7 +583,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       voiceState[control.dataset.ttsOption]=control.checked;saveSoon();return;
     }
     if(control.id==='manual-translation'){
-      voiceState.manualText=control.value;saveSoon();paintPreview();return;
+      cancelTranslation();voiceState.manualText=control.value;saveSoon();paintPreview();paintTranslationStatus();scheduleTranslation(400);return;
     }
     if(control.id==='transcript-manual-translation'){
       dictation.manualText=control.value;
@@ -594,7 +607,6 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   app.addEventListener('change',event=>{
     if(event.target.id==='show-translation'){
       showTranslation(event.target.checked);
-      if(event.target.checked&&!voiceState.translationText&&!voiceState.manualText.trim())void translateText();
       return;
     }
     if(event.target.id==='transcript-show-translation'){

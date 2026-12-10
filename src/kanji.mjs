@@ -71,28 +71,23 @@ export function setupKanji(app,{base,open}){
       +'<dt>Онъёми</dt><dd lang="ja">'+escape(card.on.join('、')||'—')+'</dd>'
       +'<dt>Кунъёми</dt><dd lang="ja">'+escape(card.kun.join('、')||'—')+'</dd>'
       +'<dt>Значение</dt><dd data-kanji-meaning>'+escape(meaningsRu||'Русское значение пока не добавлено.')+'</dd></dl>'
-      +(!meaningsRu&&card.en.length?'<p lang="en" class="muted">'+escape(card.en.join('; '))+'</p>'
-        +(globalThis.Translator?'<button type="button" data-kanji-translate>Перевести на русский</button>':''):'')
+      +(!meaningsRu&&card.en.length?'<p lang="en" class="muted">'+escape(card.en.join('; '))+'</p>':'')
       +(sign==='日'?'<p><a href="https://kanji.reader.bz/shodo/%E6%97%A5">Каллиграфия 日</a></p>':'')
       +'</section>'+(card.strokes?.length?writingMarkup(sign,card.strokes):'<section class="panel"><h2>Порядок черт</h2><p>Схема написания пока недоступна</p></section>')+'</div>'
       +'<section class="panel section"><h2>Другие кандзи с таким числом черт</h2><div class="kanji-glyphs">'+related.map(item=>link(item)).join('')
       +'</div><a href="'+groupHref(card.count)+'" data-kanji-count-back="'+card.count+'">Все кандзи · '+card.count+' черт</a></section>'+sources;
   }
-  function setupTranslation(card,signal){
-    const button=app.querySelector('[data-kanji-translate]');
-    if(!button)return;
-    button.addEventListener('click',async()=>{
-      button.disabled=true;
+  async function setupTranslation(card,signal){
+    if(!globalThis.Translator||!card.en.length)return;
+    const options={sourceLanguage:'en',targetLanguage:'ru'};
+    let translator;
+    try{
+      if(await globalThis.Translator.availability(options)!=='available'||signal.aborted)return;
       const value=app.querySelector('[data-kanji-meaning]');
-      value.textContent='Переводим…';
-      let translator;
-      try{
-        translator=await globalThis.Translator.create({sourceLanguage:'en',targetLanguage:'ru',signal});
-        value.textContent=await translator.translate(card.en.join('; '),{signal});
-      }catch{
-        if(!signal.aborted)value.textContent='Автоматический перевод в этом браузере недоступен.';
-      }finally{translator?.destroy();button.disabled=false;}
-    },{signal});
+      translator=await globalThis.Translator.create({...options,signal});
+      const result=await translator.translate(card.en.join('; '),{signal});
+      if(!signal.aborted&&value.isConnected&&result.trim())value.textContent=result;
+    }catch{}finally{translator?.destroy();}
   }
   function focusHeading(){
     const heading=app.querySelector('h1');
@@ -117,7 +112,7 @@ export function setupKanji(app,{base,open}){
           app.innerHTML=cardMarkup(sign,card);
           const writing=app.querySelector('.kanji-writing');
           if(writing)stopWriting=setupKanjiWriting(writing);
-          setupTranslation(card,signal);
+          if(!meanings[sign])void setupTranslation(card,signal);
         }
       }else{
         app.innerHTML=catalogMarkup(catalog);

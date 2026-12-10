@@ -604,13 +604,13 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     translationTimer=setTimeout(translateText,400);
   }
   app.addEventListener('beforeinput',event=>{
-    if(event.target.id==='transcript'&&!event.inputType?.startsWith('delete'))event.preventDefault();
+    if(view==='stt'&&event.target.id==='transcript'&&!event.inputType?.startsWith('delete'))event.preventDefault();
   });
   app.addEventListener('click',click);
   document.addEventListener('input',event=>{
     const control=event.target;
     if(!app.contains(control)&&!control.closest?.('dialog'))return;
-    if(control.id==='transcript'){setTranscript(control.value);return;}
+    if(view==='stt'&&control.id==='transcript'){setTranscript(control.value);return;}
     if(control.dataset.ttsOption){
       voiceState[control.dataset.ttsOption]=control.checked;saveSoon();return;
     }

@@ -26,7 +26,7 @@ export function SakuraCorner({variant}) {
 const storageKey='jp-cards.petals.v1';
 const TAU=Math.PI*2;
 function enabled(){
-  try{return localStorage.getItem(storageKey)!=='off';}catch{return true;}
+  try{return localStorage.getItem(storageKey)==='on';}catch{return false;}
 }
 function paintPetal(context,x,y,size,angle,color,alpha){
   context.save();

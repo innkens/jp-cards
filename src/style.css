@@ -106,6 +106,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 input[type=range]:active::-webkit-slider-thumb{background:var(--accent-text)}
 input[type=range]:active::-moz-range-thumb{background:var(--accent-text)}
 input[type=checkbox],meter{accent-color:var(--accent-text)}
+input:is([type=checkbox],[type=radio]){inline-size:1rem;block-size:1rem;min-height:0;flex:0 0 1rem;margin:0;padding:0;vertical-align:middle}
+label.check{min-height:44px;line-height:var(--leading-control)}
+:where(.row:has(>button + button))>button{align-self:stretch}
+.row:has(>label.field){align-items:end}
+.row:has(>label.field)>label.field{margin-bottom:0}
+.row:has(>label.field)>button{align-self:end}
+.row label.check{min-width:0}
 meter::-webkit-meter-optimum-value,meter::-webkit-meter-suboptimum-value,meter::-webkit-meter-even-less-good-value{background:var(--accent)}
 meter::-moz-meter-bar{background:var(--accent)}
 button.speaking:not(.primary){background:var(--peach-soft);color:var(--accent-text);outline-color:var(--accent-text)}

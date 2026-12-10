@@ -21,7 +21,7 @@ const glyphs={backspace:'⌫',tab:'Tab',line:'↵',shift:'⇧',space:'Пробе
 const esc=text=>text.replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
-  let physical=readLocal(modeKey,true)!==false;
+  let physical=readLocal(modeKey,false)===true;
   let shift='off',lastShift=-Infinity,pending='',pendingEnd=0,writing=false,composing=false,held=false;
   let index=0;
   const rowMarkup=rows.map((row,rowIndex)=>'<div class="jp-keyboard-row'+(rowIndex===6?' jp-keyboard-small':'')+'">'+row.map(([base,alternate,label])=>{

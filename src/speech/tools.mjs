@@ -22,11 +22,11 @@ const exampleTranslations=[
 ];
 const safeHistory=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x?.text==='string'&&Number.isFinite(x.date)).slice(0,max):[];
 const previous=tts.readLocal(ttsKey,{})??{},past=tts.readLocal(sttKey,{})??{};
-const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:previous.ruby!==false,loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
+const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:previous.ruby===true,loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
   showTranslation:Boolean(previous.showTranslation),translationText:typeof previous.translationText==='string'&&!previous.manualTranslation?previous.translationText:'',
   manualText:typeof previous.manualText==='string'?previous.manualText:previous.manualTranslation&&typeof previous.translationText==='string'?previous.translationText:'',
   history:safeHistory(previous.history,20)};
-const dictation={text:typeof past.text==='string'?past.text:'',history:safeHistory(past.history,10),ruby:past.ruby!==false,
+const dictation={text:typeof past.text==='string'?past.text:'',history:safeHistory(past.history,10),ruby:past.ruby===true,
   showTranslation:Boolean(past.showTranslation),manualText:typeof past.manualText==='string'?past.manualText:''};
 const e=value=>String(value??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(label,id,extra='')=>'<button type="button" data-tool="'+id+'" '+extra+'>'+label+'</button>';
@@ -401,8 +401,9 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   function renderStt(){
     app.innerHTML='<h1>Речь в текст</h1><p class="muted">Нажмите «Микрофон» и говорите по-японски. Расшифровку можно скопировать или озвучить.</p><div class="tools-grid"><section class="panel">'+micPanel()
       +'<label class="field">Расшифровка<textarea lang="ja" id="transcript" rows="9" readonly placeholder="Здесь появится надиктованный текст">'+e(dictation.text)+'</textarea></label>'
-      +'<label class="check"><input type="checkbox" id="transcript-ruby" '+(dictation.ruby?'checked':'')+'> Показать с фуриганой</label><p id="transcript-ruby-status" role="status"></p><div id="transcript-reading" class="speech-preview jp transcript-reading" lang="ja" hidden></div>'
-      +'<label class="check"><input type="checkbox" id="transcript-show-translation" '+(dictation.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
+      +'<div class="row speech-display-options"><label class="check"><input type="checkbox" id="transcript-ruby" '+(dictation.ruby?'checked':'')+'> Показать с фуриганой</label>'
+      +'<label class="check"><input type="checkbox" id="transcript-show-translation" '+(dictation.showTranslation?'checked':'')+'> Показать перевод на русский</label></div>'
+      +'<p id="transcript-ruby-status" role="status"></p><div id="transcript-reading" class="speech-preview jp transcript-reading" lang="ja" hidden></div>'
       +'<div id="transcript-translation-controls" '+(dictation.showTranslation?'':'hidden')+'><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод<textarea id="transcript-manual-translation" lang="ru" rows="3">'+e(dictation.manualText)+'</textarea></label></details><div id="transcript-translation" class="transcript-reading" lang="ru">'+e(dictation.manualText)+'</div></div>'
       +'<p id="transcript-stats" class="muted"></p><div class="row">'+button('Копировать','copy')+button('Очистить','stt-clear')+button('Отменить последнее','undo')+button('Озвучить','transcript-tts')+'</div>'
       +'<p class="muted section">Если браузер поддерживает локальное распознавание, он подготовит японский языковой пакет. В остальных случаях звук может обрабатываться сервисом браузера.</p></section>'

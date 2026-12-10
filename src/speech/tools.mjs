@@ -2,7 +2,7 @@ import {clean,tokenize} from '../core.mjs';
 import * as tts from './tts.mjs';
 import {withDeadline} from '../deadline.mjs';
 import * as stt from './stt.mjs';
-import {kanaRows,kanaPunctuation,kana} from '../keyboard.mjs';
+import {mountJapaneseKeyboard} from '../keyboard.mjs';
 import {pronunciationGuide} from './pronunciation-guide.mjs';
 import {listeningNotes} from './listening-notes.mjs';
 import {hasKanji,readings} from './furigana.mjs';
@@ -24,6 +24,7 @@ const safeHistory=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x?.te
 const previous=tts.readLocal(ttsKey,{})??{},past=tts.readLocal(sttKey,{})??{};
 const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:previous.ruby!==false,loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
   showTranslation:Boolean(previous.showTranslation),translationText:typeof previous.translationText==='string'?previous.translationText:'',
+  manualTranslation:Boolean(previous.manualTranslation),
   history:safeHistory(previous.history,20)};
 const dictation={text:typeof past.text==='string'?past.text:'',history:safeHistory(past.history,10),ruby:past.ruby!==false};
 const e=value=>String(value??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -81,7 +82,8 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   let view='', origin=null, markup=[], markupText='', annotateJob=null, annotationMessage='', statisticsTimer, writeTimer;
   let transcriptRevision=0, transcriptTimer;
   let playingText='', step=-1, boundary=null, playing='idle', itemList=[], exampleIndex=0;
-  let selectedStep=0, keyboardScript='hiragana', translating=null, translationMessage='', presentedShare='', returnFocus=null;
+  let inlineKeyboard;
+  let selectedStep=0, translating=null, translationMessage='', presentedShare='', returnFocus=null;
   let mode=null,mic='idle',recordMessage='',errorCode='',timer=null,started=0,fragments=[],spoken='',interim='',target=null,result=null;
   function saveSoon(){
     clearTimeout(writeTimer);writeTimer=setTimeout(persist,200);
@@ -101,12 +103,13 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     if(view==='tts'&&globalThis.location){
       const shared=new URLSearchParams(location.hash.slice(1)).get('text');
       if(shared&&shared!==presentedShare&&Array.from(shared).length<=5000){
-        presentedShare=shared;voiceState.text=shared;voiceState.translationText='';selectedStep=0;saveSoon();
+        presentedShare=shared;voiceState.text=shared;voiceState.translationText='';voiceState.manualTranslation=false;selectedStep=0;saveSoon();
       }
     }
     if(view==='tts')renderTts();else if(view==='stt')renderStt();else if(view==='dictation')renderPractice();
   }
   function leave(){
+    inlineKeyboard?.flush();inlineKeyboard=null;
     view='';origin=null;
     tts.stopSpeech();stt.stopRecognition({immediate:true});
     clearInterval(timer);clearTimeout(statisticsTimer);clearTimeout(transcriptTimer);transcriptRevision++;annotateJob?.abort();annotateJob=null;annotationMessage='';
@@ -117,7 +120,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     app.innerHTML='<h1>Текст в речь</h1><div class="tools-grid tts-layout"><section class="panel tts-editor">'
       +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
       +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Вставить пример','example')+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
-      +'<details class="section"><summary>Японская клавиатура</summary><div class="row">'+button('Хирагана','inline-kana','data-script="hiragana" aria-pressed="'+(keyboardScript==='hiragana')+'"')+button('Катакана','inline-kana','data-script="katakana" aria-pressed="'+(keyboardScript==='katakana')+'"')+'</div><div id="inline-kana" class="inline-kana"></div></details>'
+      +'<details class="section"><summary>Японская клавиатура</summary><div class="jp-keyboard" data-jp-keyboard></div></details>'
       +'<label class="check"><input type="checkbox" id="show-translation" '+(voiceState.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
       +'<label class="check"><input type="checkbox" id="show-ruby" '+(voiceState.ruby?'checked':'')+'> Показать с фуриганой</label><div id="annotation-status" role="status"></div>'
       +'<div id="translation-controls" '+(voiceState.showTranslation?'':'hidden')+'><div class="row">'+button('Перевести','translate')+'<p class="muted" id="translation-status" role="status"></p></div><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод, по одному предложению на строку<textarea id="manual-translation" lang="ru" rows="3">'+e(voiceState.translationText)+'</textarea></label></details></div></div>'
@@ -135,24 +138,12 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       +[['highlight','Подсветка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
       +'</details><small>Для японского используется облачная озвучка Chirp 3: HD, если она доступна. Голос из настроек браузера включается при сбое облачной озвучки.</small></section>'
       +'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'+pronunciationGuide()+listeningNotes();
-    paintKeyboard();
+    inlineKeyboard=mountJapaneseKeyboard(app.querySelector('[data-jp-keyboard]'),app.querySelector('#speech-draft'),{
+      notify,listen:()=>startTts(0)
+    });
     paintTranslationStatus();
     updateTts();
     if(voiceState.ruby)requestRuby();
-  }
-  function paintKeyboard(){
-    const key=char=>button(e(char),'kana-insert','lang="ja" data-char="'+e(char)+'"');
-    app.querySelector('#inline-kana').innerHTML=kanaRows.map(row=>'<div class="kana-line">'+Array.from(row,char=>char==='・'?'<span></span>':key(kana(char,keyboardScript))).join('')+'</div>').join('')
-      +'<div class="row kana-edit">'+kanaPunctuation.map(key).join('')+button('Пробел','kana-insert','data-char=" "')+button('Новая строка','kana-insert','data-char="&#10;"')+button('Стереть','kana-backspace')+'</div>';
-  }
-  function editKana(char,remove=false){
-    const field=app.querySelector('#speech-draft');
-    let start=field.selectionStart;
-    const end=field.selectionEnd;
-    if(remove&&start===end&&start)start-=Array.from(field.value.slice(0,start)).at(-1).length;
-    field.setRangeText(char,start,end,'end');
-    field.focus();
-    field.dispatchEvent(new Event('input',{bubbles:true}));
   }
   function paintTranslationStatus(){
     const status=app.querySelector('#translation-status');
@@ -163,8 +154,9 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   function cancelTranslation(){
     translating?.abort();translating=null;translationMessage='';
   }
-  function setTranslation(value){
+  function setTranslation(value,manual=false){
     voiceState.translationText=value;
+    voiceState.manualTranslation=manual;
     const field=app.querySelector('#manual-translation');
     if(field)field.value=value;
     saveSoon();
@@ -321,7 +313,8 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
   function setText(text,known,translation='',editing=false){
     clearTimeout(statisticsTimer);
     if(playing!=='idle')tts.stopSpeech();
-    cancelTranslation();selectedStep=0;setTranslation(translation);
+    cancelTranslation();selectedStep=0;
+    if(!editing||!voiceState.manualTranslation)setTranslation(translation);
     const share=app.querySelector('#speech-share');
     if(share)share.hidden=true;
     voiceState.text=text;
@@ -329,7 +322,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     markup=known?tts.sentences(known).map(item=>tokenize(item.text)):[];
     markupText=known?text:'';
     const field=app.querySelector('#speech-draft');
-    if(field&&field.value!==text)field.value=text;
+    if(field&&field.value!==text){field.value=text;inlineKeyboard?.reset();}
     saveSoon();
     if(view==='tts'){
       updateTts();
@@ -528,12 +521,6 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       case 'share-text':await shareText();break;
       case 'translate':await translateText();break;
       case 'say-example':tts.speak(control.dataset.reading,'ja-JP',{},control);break;
-      case 'inline-kana':
-        keyboardScript=control.dataset.script;
-        app.querySelectorAll('[data-tool="inline-kana"]').forEach(node=>node.setAttribute('aria-pressed',String(node===control)));
-        paintKeyboard();break;
-      case 'kana-insert':editKana(control.dataset.char);break;
-      case 'kana-backspace':editKana('',true);break;
       case 'tts-clear':setText('');break;
       case 'ruby-retry':requestRuby();break;
       case 'paste':try{setText(await navigator.clipboard.readText());}catch{notify('Буфер недоступен. Используйте Ctrl+V.');}break;
@@ -586,7 +573,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
       voiceState[control.dataset.ttsOption]=control.checked;saveSoon();return;
     }
     if(control.id==='manual-translation'){
-      cancelTranslation();setTranslation(control.value);paintPreview();paintTranslationStatus();return;
+      cancelTranslation();setTranslation(control.value,true);paintPreview();paintTranslationStatus();return;
     }
     if(control.dataset.speechSetting){
       const name=control.dataset.speechSetting;
@@ -617,7 +604,7 @@ export function setupTools({app,notify,go,getDecks,onCard,onScore,browseCard}){
     updateTts();
   });
   document.addEventListener('keydown',event=>{
-    if(event.defaultPrevented||event.repeat||event.altKey||document.querySelector('dialog[open]'))return;
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.repeat||event.altKey||document.querySelector('dialog[open]'))return;
     if(view==='tts'&&(event.ctrlKey||event.metaKey)&&event.key==='Enter'){
       event.preventDefault();togglePlayback();return;
     }

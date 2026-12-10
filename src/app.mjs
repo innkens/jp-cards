@@ -221,6 +221,7 @@ function results() {
   }
 }
 function go(next,id=deckId,updateHistory=true,detail='') {
+  if(page==='keyboard')keyboard.leave();
   if(page==='minna')minna.stop();
   if(page==='tegaki')tegaki.leave();
   if(page==='kanji')kanji.leave();
@@ -495,7 +496,7 @@ const tools=setupTools({
   },
   browseCard:({next,id})=>go(next,id)
 });
-const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text)});
+const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text,null,true)});
 const tegaki=setupTegaki(app,{notify,base,listen:text=>tools.transcribe(text,null,true)});
 const kanji=setupKanji(app,{base,open:(sign,group)=>go('kanji',deckId,true,sign?'/'+encodeURIComponent(sign):group?'#kanji-strokes-'+group:'')});
 const minna=setupMinna(app);

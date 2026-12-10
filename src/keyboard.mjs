@@ -1,76 +1,155 @@
 import {readLocal,writeLocal} from './speech/tts.mjs';
 import {keyboardText} from './keyboard-text.mjs';
+import {finishRomaji,katakana,physicalSymbols,stepRomaji} from './romaji.mjs';
 
 const key='jp-cards.keyboard.v1';
-export const kanaRows=[
-  'あいうえお','かきくけこ','さしすせそ','たちつてと','なにぬねの','はひふへほ','まみむめも','や・ゆ・よ','らりるれろ','わ・・・を','ん・・・・',
-  'がぎぐげご','ざじずぜぞ','だぢづでど','ばびぶべぼ','ぱぴぷぺぽ','ぁぃぅぇぉ','ゃ・ゅ・ょ','っゎゔ・・'
+const modeKey='jp-cards.keyboard.physical';
+const keys=(normal,shifted)=>Array.from(normal,(base,i)=>[base,shifted?.[i]??katakana(base)]);
+const controls=[
+  ...keys('1234567890-=','!@#$%^&*()_+'),['backspace'],['tab'],...keys('あいうえおかきくけこさしすせそたちつてと'),['line'],
+  ...keys('なにぬねのはひふへほまみむめもやゆよらり'),['shift'],
+  ...keys('るれろわをん'),['、','・'],['。','ー'],['shift'],
+  ['\u3099','\u3099','゛'],['\u309a','\u309a','゜'],...keys('ゃゅょっぁぃぅぇぉ'),['space']
 ];
-export const kanaPunctuation=['ー','・','、','。','？','！'];
-const escape=text=>text.replace(/[&<>"']/gu,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-export const kana=(char,script)=>script==='katakana'&&/^[ぁ-ゖ]$/u.test(char)?String.fromCharCode(char.charCodeAt(0)+0x60):char;
+const labels={backspace:'Стереть',tab:'Табуляция',line:'Новая строка',shift:'Shift — катакана',space:'Пробел'};
+const glyphs={backspace:'⌫',tab:'Tab',line:'↵',shift:'⇧',space:'Пробел'};
+const esc=text=>text.replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
+  let physical=readLocal(modeKey,true)!==false;
+  let shift='off',lastShift=-Infinity,pending='',pendingEnd=0,writing=false,composing=false,held=false;
+  host.innerHTML='<div class="jp-keyboard-keys" role="group" aria-label="Экранная японская клавиатура">'+controls.map(([base,alternate,label],i)=>{
+    const special=alternate===undefined;
+    return '<button type="button" data-kana-key="'+i+'"'+(base==='shift'?' aria-pressed="false"':'')+
+      (special||label?' aria-label="'+esc(labels[base]??label)+'"':' lang="ja"')+'>'+esc(glyphs[base]??label??base)+'</button>';
+  }).join('')+'</div><label class="check"><input type="checkbox" data-kana-physical '+(physical?'checked':'')+'> Печатать с клавиатуры компьютера</label>'+
+    '<div class="row"><button type="button" data-kana-action="copy">Копировать</button>'+
+    '<button type="button" data-kana-action="clear">Очистить</button>'+
+    '<button type="button" class="primary" data-kana-action="listen">Слушать</button></div>';
+  const buttons=[...host.querySelectorAll('[data-kana-key]')];
+  const actions=[...host.querySelectorAll('[data-kana-action]')];
+  const disabled=()=>{for(const button of actions)button.disabled=button.dataset.kanaAction==='clear'?!field.value:!field.value.trim();};
+  const shifted=()=>shift!=='off'||held;
+  function renderKeys(){
+    buttons.forEach((button,i)=>{
+      const [base,alternate,label]=controls[i];
+      if(base==='shift'){
+        button.setAttribute('aria-pressed',String(shifted()));
+        button.textContent=shift==='locked'?'⇧ 🔒':'⇧';
+        button.title=shift==='locked'?'Катакана зафиксирована':'Shift — катакана';
+      }else if(alternate!==undefined&&!label)button.textContent=shifted()?alternate:base;
+    });
+  }
+  const hasPending=()=>pending&&field.value.slice(pendingEnd-pending.length,pendingEnd)===pending;
+  const atPending=()=>hasPending()&&field.selectionStart===pendingEnd&&field.selectionEnd===pendingEnd;
+  function replace(value,start=field.selectionStart,end=field.selectionEnd,next=''){
+    if(field.readOnly||field.disabled||composing)return;
+    if(field.maxLength>=0&&field.value.length-(end-start)+value.length>field.maxLength)return;
+    field.setRangeText(value,start,end,'end');
+    pending=next;pendingEnd=field.selectionEnd;
+    writing=true;
+    try{field.dispatchEvent(new Event('input',{bubbles:true}));}
+    finally{writing=false;}
+  }
+  function flush(){
+    const current=pending;
+    if(atPending()&&finishRomaji(current)!==current)replace(finishRomaji(current),pendingEnd-current.length,pendingEnd);
+    pending='';
+  }
+  function remove(){
+    const end=field.selectionEnd;
+    let start=field.selectionStart;
+    if(start===end){
+      if(atPending()&&/^nn$/iu.test(pending))start-=2;
+      else start-=Array.from(field.value.slice(0,start)).at(-1)?.length??0;
+    }
+    const next=atPending()?pending.slice(0,Math.max(0,pending.length-(end-start))):'';
+    if(start!==end)replace('',start,end,next);
+  }
+  field.addEventListener('input',()=>{
+    if(!writing)pending='';
+    disabled();onEdit?.(field.value);
+  });
+  field.addEventListener('compositionstart',()=>{pending='';composing=true;});
+  field.addEventListener('compositionend',()=>{pending='';composing=false;});
+  field.addEventListener('blur',()=>{if(!composing)flush();held=false;renderKeys();});
+  field.addEventListener('pointerdown',()=>{if(!composing)flush();});
+  field.addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229||composing||!physical)return;
+    const char=event.key;
+    if(char==='Shift'){held=true;renderKeys();return;}
+    if(event.ctrlKey||event.metaKey||event.altKey){if(char.toLowerCase()!=='c')pending='';return;}
+    if(char==='Backspace'){
+      if(atPending()){event.preventDefault();remove();}
+      return;
+    }
+    if(/^[a-z]$/iu.test(char)){
+      event.preventDefault();
+      const continuing=atPending(), previous=continuing?pending:'';
+      const {output,pending:next}=stepRomaji(previous,(event.shiftKey||shift!=='off')?char.toUpperCase():char.toLowerCase());
+      replace(output+next,continuing?pendingEnd-previous.length:field.selectionStart,field.selectionEnd,next);
+      if(output&&shift==='once'){shift='off';renderKeys();}
+      return;
+    }
+    if(Object.hasOwn(physicalSymbols,char)||char==="'"){
+      if(char!=="'"||atPending()&&/^nn?$/iu.test(pending)){
+        event.preventDefault();flush();replace(physicalSymbols[char]??char);return;
+      }
+    }
+    if(char.length===1||/^(?:Arrow|Home|End|Page|Enter|Escape|Tab|Delete)/u.test(char))flush();
+  });
+  field.addEventListener('keyup',event=>{if(event.key==='Shift'){held=false;renderKeys();}});
+  host.addEventListener('pointerdown',event=>{
+    if(event.target.closest('button'))event.preventDefault();
+  });
+  host.addEventListener('change',event=>{
+    if(!event.target.matches('[data-kana-physical]'))return;
+    flush();physical=event.target.checked;writeLocal(modeKey,physical);held=false;renderKeys();
+  });
+  host.addEventListener('click',async event=>{
+    const button=event.target.closest('button');
+    if(!button||composing)return;
+    if(button.hasAttribute('data-kana-key')){
+      const [base,alternate]=controls[Number(button.dataset.kanaKey)];
+      if(base==='shift'){
+        const now=performance.now();
+        shift=shift==='locked'?'off':shift==='once'?(now-lastShift<=450?'locked':'off'):'once';
+        lastShift=now;renderKeys();return;
+      }
+      if(base==='backspace'){remove();return;}
+      if(base==='space'||base==='line'||base==='tab'){replace({space:' ',line:'\n',tab:'\t'}[base]);return;}
+      replace(shifted()?alternate:base);
+      if(shift==='once'){shift='off';renderKeys();}
+      return;
+    }
+    if(button.dataset.kanaAction==='clear'){
+      if(field.value)replace('',0,field.value.length);
+      pending='';return;
+    }
+    flush();
+    if(button.dataset.kanaAction==='listen'){if(field.value.trim())listen(field.value);return;}
+    if(button.dataset.kanaAction==='copy'){
+      try{await navigator.clipboard.writeText(field.value);notify(keyboardText.copied);}
+      catch{field.select();notify(keyboardText.copyFallback);}
+    }
+  });
+  disabled();
+  return {flush,reset(){pending='';disabled();}};
+}
 
 export function setupKeyboard(app,{notify,send}) {
   const saved=readLocal(key,{});
   let text=typeof saved?.text==='string'?saved.text:'';
-  let script=saved?.script==='katakana'?'katakana':'hiragana';
-  const save=()=>writeLocal(key,{text,script});
-  const field=()=>app.querySelector('#keyboard-text');
-  const keyButton=char=>'<button type="button" data-keyboard-character="'+char+'" lang="ja">'+char+'</button>';
-  function renderKeys(){
-    const layout=lines=>lines.map(row=>'<div class="kana-row">'+Array.from(row,char=>char==='・'
-      ?'<span aria-hidden="true"></span>'
-      :keyButton(kana(char,script))).join('')+'</div>').join('');
-    app.querySelector('#kana-keys').innerHTML=layout(kanaRows.slice(0,11));
-    app.querySelector('#kana-extra').innerHTML=layout(kanaRows.slice(11));
-  }
-  function updateText(){
-    text=field().value;
-    save();
-    app.querySelectorAll('[data-keyboard-action="copy"],[data-keyboard-action="speech"],[data-keyboard-action="clear"]').forEach(button=>{button.disabled=!text.trim();});
-  }
-  function edit(value,remove=false){
-    const input=field();
-    let start=input.selectionStart,end=input.selectionEnd;
-    if(remove&&start===end&&start>0) {
-      const previous=Array.from(input.value.slice(0,start)).at(-1);
-      start-=previous.length;
-    }
-    input.setRangeText(value,start,end,'end');
-    updateText();
-  }
-  function mount(){
-    app.innerHTML='<h1>Японская клавиатура</h1><section class="panel keyboard-panel">'
-      +'<label class="field">'+keyboardText.text+'<textarea id="keyboard-text" lang="ja" rows="4">'+escape(text)+'</textarea></label>'
-      +'<div class="row"><button data-keyboard-action="copy">Копировать</button><button class="primary" data-keyboard-action="speech">В текст в речь</button><button data-keyboard-action="clear">Очистить</button></div>'
-      +'<div class="row section" role="group" aria-label="Азбука"><button data-keyboard-script="hiragana" aria-pressed="'+(script==='hiragana')+'">Хирагана</button><button data-keyboard-script="katakana" aria-pressed="'+(script==='katakana')+'">Катакана</button></div>'
-      +'<div id="kana-keys" class="kana-grid" aria-label="Клавиши японской азбуки"></div>'
-      +'<details class="section"><summary>Звонкие звуки и малые знаки</summary><div id="kana-extra" class="kana-grid"></div></details>'
-      +'<div class="row section" aria-label="Знаки и редактирование">'+kanaPunctuation.map(keyButton).join('')+'<button data-keyboard-action="space">Пробел</button><button data-keyboard-action="line">Новая строка</button><button data-keyboard-action="backspace">Стереть</button></div></section>';
-    renderKeys();updateText();
-  }
-  app.addEventListener('input',event=>{if(event.target.id==='keyboard-text')updateText();});
-  app.addEventListener('click',async event=>{
-    const button=event.target.closest('[data-keyboard-character],[data-keyboard-script],[data-keyboard-action]');
-    if(!button)return;
-    const {keyboardCharacter,keyboardScript,keyboardAction}=button.dataset;
-    if(keyboardCharacter){edit(keyboardCharacter);return;}
-    if(keyboardScript){
-      script=keyboardScript;save();
-      app.querySelectorAll('[data-keyboard-script]').forEach(control=>control.setAttribute('aria-pressed',String(control.dataset.keyboardScript===script)));
-      renderKeys();return;
-    }
-    switch(keyboardAction){
-      case 'backspace':edit('',true);break;
-      case 'space':edit(' ');break;
-      case 'line':edit('\n');break;
-      case 'clear':field().value='';updateText();break;
-      case 'speech':if(text.trim())send(text);break;
-      case 'copy':
-        try{await navigator.clipboard.writeText(text);notify(keyboardText.copied);}
-        catch{field()?.select();notify(keyboardText.copyFallback);}
-        break;
-    }
-  });
-  return {mount};
+  let editor;
+  return {
+    mount(){
+      app.innerHTML='<h1>Японская клавиатура</h1><section class="panel keyboard-panel">'+
+        '<label class="field">'+keyboardText.text+'<textarea id="keyboard-text" lang="ja" rows="4">'+esc(text)+'</textarea></label>'+
+        '<div class="jp-keyboard" data-jp-keyboard></div></section>';
+      editor=mountJapaneseKeyboard(app.querySelector('[data-jp-keyboard]'),app.querySelector('#keyboard-text'),{
+        notify,listen:send,onEdit:value=>{text=value;writeLocal(key,{text});}
+      });
+    },
+    leave(){editor?.flush();editor=null;}
+  };
 }

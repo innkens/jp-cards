@@ -3,6 +3,8 @@
 .tts-layout { grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); align-items: start; }
 .tools-grid textarea[lang="ru"] { font-family: var(--font-body); line-height: var(--leading-body); }
 .tts-entry > .row, .tts-entry > .check, #translation-controls { margin-block: .75rem; }
+.speech-display-options { column-gap: 1.25rem; }
+#transcript-translation-controls { margin-block: .5rem .75rem; }
 .speech-preview .sentence.reading-now { color: var(--accent-hover); box-shadow: inset 0 -2px var(--accent); }
 .tts-ranges { display: grid; gap: 1rem; }
 .tts-editor button[aria-pressed="true"]:not(.primary) { border-color: currentColor; }

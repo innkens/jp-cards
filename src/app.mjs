@@ -484,13 +484,7 @@ function jump(value) {
   if(active) togglePlayback();
 }
 const tools=setupTools({
-  app,notify,go,getDecks:()=>library.decks,
-  onCard:(text,decks)=>{
-    if(!decks.length){notify('Сначала создайте колоду.');return;}
-    openDialog('Вставить как карточку','<p lang="ja">'+esc(text)+'</p><label class="field">Колода'+select('deck',decks.map(d=>[d.id,d.title]),decks[0].id)+'</label>'+buttons('Продолжить'),data=>{
-      dialog.close();addWords(data.get('deck'),text);
-    });
-  },
+  app,notify,go,
   onScore:(c,score)=>{
     c.bestSpeechScore=Math.max(c.bestSpeechScore??0,score);c.speechAttempts=(c.speechAttempts??0)+1;changed();
   },

@@ -1,0 +1,21 @@
+.reading-tabs, .reading-filters { margin-block: 1rem; }
+.reading-filters { align-items: end; }
+.reading-filters .field { flex: 1 1 10rem; margin: 0; }
+.reading-link { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; font-weight: var(--weight-emphasis); }
+.reading-link:hover, .reading-link.selected { background: var(--peach-soft); color: var(--accent-hover); }
+.reading-card { display: flex; flex-direction: column; align-items: start; gap: .4rem; }
+.reading-card h3 { margin-block: .35rem 0; }
+.reading-card .reading-link { margin-top: auto; }
+.reading-passage h1 { margin-top: .55rem; }
+.reading-passage textarea { width: 100%; }
+.reading-passage audio { width: min(100%, 42rem); margin-block: .5rem; }
+.reading-passage [data-reading-passage] { max-width: 48rem; margin-block: 1rem; font-size: var(--type-japanese); }
+.reading-passage [role=status]:empty { display: none; }
+.reading-passage [data-reading-micstatus] { margin-top: .55rem; }
+.reading-passage details { margin-block: .45rem 1rem; }
+[data-reading-quiz] fieldset { min-width: 0; margin: 0 0 1rem; padding: .6rem .85rem; border: 1px solid var(--line); border-radius: 12px; }
+[data-reading-quiz] legend { padding-inline: .3rem; font-weight: var(--weight-emphasis); }
+[data-reading-grade] h3 { margin-top: 1rem; }
+.reading-alignment span { display: inline-block; margin: .1rem; padding: .2em .4em; border-radius: 6px; }
+.reading-match { background: var(--inset); color: var(--success); }
+.reading-missing, .reading-replace, .reading-added { background: var(--rose-soft); color: var(--error); }

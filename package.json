@@ -1,6 +1,6 @@
 {
   "name": "jp-cards",
-  "version": "1.6.15",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "Карточки японских слов: фуригана, JLPT, интервальное повторение, озвучка",
@@ -14,7 +14,8 @@
     "lint": "node scripts/lint.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test core.test.mjs speech.test.mjs minna.test.mjs ink.test.mjs",
-    "minna:audio": "node scripts/minna-audio.mjs"
+    "minna:audio": "node scripts/minna-audio.mjs",
+    "reading:audio": "node scripts/reading-audio.mjs"
   },
   "devDependencies": {
     "google-auth-library": "11.4.0",

@@ -13,6 +13,49 @@ import {fallbackCard} from './dist/card-fallback.mjs';
 import {japaneseSpeechPayload,synthesizeJapanese} from './server/japanese-speech.mjs';
 import {learning} from './server/learning.mjs';
 import {finishRomaji,physicalSymbols,stepRomaji} from './dist/romaji.mjs';
+import {parseLessons,groupLessons,gradeAnswers,japaneseWords,alignReading,passage,topics} from './dist/reading-model.mjs';
+import {assembleWave,unpackWave} from './scripts/reading-audio.mjs';
+
+test('all 40 direct reading lessons have original material, valid keys and searchable topics',async()=>{
+  const lessons=(await Promise.all(['basic','advanced'].map(async name=>
+    parseLessons(await readFile(new URL('./dist/reading-data/'+name+'.txt',import.meta.url),'utf8'))))).flat();
+  assert.equal(lessons.length,40);
+  assert.equal(new Set(lessons.map(lesson=>lesson.id)).size,40);
+  assert.deepEqual(groupLessons(lessons,{group:'level'}).map(([level,set])=>[level,set.length]),
+    [['A1',8],['A2',7],['B1',9],['B2',8],['C1',8]]);
+  assert.deepEqual(groupLessons(lessons,{group:'topic'}).map(([id])=>id),Object.keys(topics));
+  for(const lesson of lessons){
+    assert.match(await readFile(new URL('./dist/reading/'+lesson.id+'/index.html',import.meta.url),'utf8'),/data-action="reading"/u);
+    assert.ok(lesson.body.join('').length>60);
+    assert.ok(passage(lesson.body).items.length>=3);
+    assert.equal(lesson.questions.length,5);
+    for(const question of lesson.questions){
+      assert.equal(new Set(question.answers).size,4);
+      assert.ok(question.evidence?.includes(question.answers[question.answer]),lesson.id+' '+question.prompt);
+    }
+    const checked=gradeAnswers(lesson.questions,lesson.questions.map(q=>q.answer));
+    assert.ok(checked.every(q=>q.correct));
+    assert.equal(gradeAnswers(lesson.questions,[]).filter(q=>q.correct).length,0);
+  }
+  const selected=groupLessons(lessons,{group:'topic',level:'B2',topic:'housing'});
+  assert.deepEqual(selected.map(([key,set])=>[key,set.map(lesson=>lesson.id)]),[['housing',['window-insulation']]]);
+  assert.equal(passage(lessons.find(lesson=>lesson.id==='bakery-order').body).paragraphs[0].speaker,'客');
+});
+test('reading comparison ignores punctuation and distinguishes omissions, substitutions, and additions',()=>{
+  assert.deepEqual(japaneseWords('猫、犬。'),['猫','犬']);
+  assert.deepEqual(alignReading(['猫','犬','鳥'],['猫','馬']).map(step=>step.kind).sort(),['match','missing','replace']);
+  assert.deepEqual(alignReading(['猫'],['ネコ','犬'],['ねこ'],['ねこ','いぬ']).map(step=>step.kind),['match','added']);
+});
+test('reading WAV cues follow exact PCM duration and inserted silence',()=>{
+  const wav=Buffer.alloc(44+4800);
+  wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);
+  wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
+  wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);
+  wav.write('data',36);wav.writeUInt32LE(4800,40);
+  const {audio,cues}=assembleWave([wav,wav],.2);
+  assert.deepEqual(cues,[[0,.1],[.3,.4]]);
+  assert.equal(unpackWave(audio).pcm.length,19200);
+});
 
 test('romaji preserves incomplete syllables and follows the reference at boundaries',()=>{
   const type=text=>{

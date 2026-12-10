@@ -1,6 +1,7 @@
 import {cp,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {readChangelog,releaseNotes} from './changelog.mjs';
+import {parseLessons} from '../src/reading-model.mjs';
 
 const root=new URL('../',import.meta.url);
 const output=new URL('dist/',root);
@@ -24,7 +25,8 @@ for(const [source,target] of [['build/kuromoji.js','kuromoji.js'],['dict/','dict
 const html=await readFile(new URL('src/index.html',root),'utf8');
 const page=html.replace('<html lang="ru">','<html lang="ru" data-base="'+base+'">')
   .replace(/\b(href|src)="\/(?!\/)/gu,'$1="'+base+'/');
-for (const route of ['','speak','listen','keyboard','minna','versions','ru/japanese/tegaki','kanji']) {
+const readingLessons=(await Promise.all(['basic','advanced'].map(async name=>parseLessons(await readFile(new URL('src/reading-data/'+name+'.txt',root),'utf8'))))).flat();
+for (const route of ['','speak','listen','keyboard','minna','versions','ru/japanese/tegaki','kanji','reading','reading/own',...readingLessons.map(lesson=>'reading/'+lesson.id)]) {
   const directory=new URL(route?route+'/':'.',output);
   await mkdir(directory,{recursive:true});
   await writeFile(new URL('index.html',directory),page);

@@ -12,6 +12,27 @@ import {recognizeTegaki} from './server/tegaki.mjs';
 import {fallbackCard} from './dist/card-fallback.mjs';
 import {japaneseSpeechPayload,synthesizeJapanese} from './server/japanese-speech.mjs';
 import {learning} from './server/learning.mjs';
+import {finishRomaji,physicalSymbols,stepRomaji} from './dist/romaji.mjs';
+
+test('romaji preserves incomplete syllables and follows the reference at boundaries',()=>{
+  const type=text=>{
+    let output='',pending='';
+    for(const char of text){
+      if(/[a-z]/iu.test(char)){
+        const next=stepRomaji(pending,char);
+        output+=next.output;pending=next.pending;
+      }else{
+        output+=finishRomaji(pending)+(physicalSymbols[char]??char);pending='';
+      }
+    }
+    return output+pending;
+  };
+  for(const [input,expected] of [['ka','か'],['shi','し'],['kka','っか'],['KKA','ッカ'],
+    ['n','n'],['nn','nn'],["n'","ん'"],['nya','にゃ'],['nnya','んにゃ'],['nnna','んな'],
+    ['kanpai','かんぱい'],['n ','ん '],['nn\n','ん\n'],['ky ','ky '],['ka-.,!?','かー。、!・']]){
+    assert.equal(type(input),expected,input);
+  }
+});
 import {sharedAudio} from './dist/speech/playback.mjs';
 
 const utterances=[];

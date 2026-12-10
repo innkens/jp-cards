@@ -118,7 +118,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     persist();mode=null;target=null;result=null;
   }
   function renderTts(){
-    app.innerHTML='<h1>Текст в речь</h1><p class="muted">Диктуйте по-японски голосом — нажмите «<a href="'+e(new URL('../listen/',import.meta.url).pathname)+'" data-action="stt">Микрофон</a>» и говорите, текст появится мгновенно.</p><div class="tools-grid tts-layout"><section class="panel tts-editor">'
+    app.innerHTML='<h1>Текст в речь</h1><p class="muted">Введите или вставьте японский текст в поле ниже, затем нажмите «Озвучить», чтобы его прослушать.</p><div class="tools-grid tts-layout"><section class="panel tts-editor">'
       +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
       +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Вставить пример','example')+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
       +'<details class="section"><summary>Японская клавиатура</summary><div class="jp-keyboard" data-jp-keyboard></div></details>'

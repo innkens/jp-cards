@@ -1,0 +1,6 @@
+[
+  {"id":"day-hi","lessons":["elementary-1/4"],"text":"日","reading":"ひ"},
+  {"id":"sunday-nichiyoubi","lessons":["elementary-1/4"],"text":"日曜日","reading":"にちようび"},
+  {"id":"third-day-mikka","lessons":["elementary-1/4"],"text":"三日","reading":"みっか"},
+  {"id":"today-is-sunday","lessons":["elementary-1/4"],"text":"今日は日曜日です。","pronunciations":[{"phrase":"今日","reading":"きょう"},{"phrase":"日曜日","reading":"にちようび"}]}
+]

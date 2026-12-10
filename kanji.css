@@ -1,0 +1,56 @@
+.kanji-search { max-width: 630px; }
+.kanji-search input { width: 100%; }
+.kanji-status { margin: .65rem 0 0; }
+.kanji-status:empty { margin: 0; }
+.kanji-counts,
+.kanji-glyphs { display: flex; flex-wrap: wrap; gap: .45rem; }
+.kanji-counts { margin-block: 1.2rem; }
+.kanji-counts a,
+.kanji-glyphs a {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.kanji-glyphs { margin: .5rem 0 1rem; }
+.kanji-glyphs a { font-size: 1.4rem; line-height: 1.2; }
+.kanji-counts a:hover,
+.kanji-glyphs a:hover { background: var(--peach-soft); border-color: var(--accent-text); }
+.kanji-group { padding-block: .35rem; margin-bottom: .55rem; }
+.kanji-group summary { align-content: center; }
+.kanji-back { margin-bottom: 1rem; }
+.kanji-card { display: grid; grid-template-columns: minmax(220px,.8fr) minmax(0,1.2fr); gap: 1rem; align-items: start; }
+.kanji-details h1 { font-size: clamp(4.5rem, 12vw, 8rem); line-height: 1.1; color: var(--accent-text); }
+.kanji-details dl { margin-block: 1.4rem 0; }
+.kanji-details dt { color: var(--muted); }
+.kanji-details dd { margin: 0 0 .85rem; }
+.kanji-board {
+  position: relative;
+  width: min(100%,390px);
+  aspect-ratio: 1;
+  outline: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--inset);
+  background-image: linear-gradient(var(--line),var(--line)),linear-gradient(var(--line),var(--line));
+  background-size: 1px 100%,100% 1px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.kanji-board svg, .kanji-board canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kanji-board canvas { touch-action: none; color: var(--ink); cursor: crosshair; }
+.kanji-board svg { pointer-events: none; }
+.kanji-guide, .kanji-animated { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.kanji-guide { stroke: var(--muted); opacity: .38; }
+.kanji-animated { stroke: var(--accent-text); }
+.kanji-animated path { visibility: hidden; }
+.kanji-numbers { fill: var(--accent-text); stroke: var(--inset); stroke-width: 1; paint-order: stroke; font-size: 5px; font-weight: 600; }
+.kanji-actions, .kanji-hints { margin-top: 1rem; }
+.kanji-sources { margin-top: 1.25rem; font-size: var(--type-small); }
+@media(max-width: 700px){
+  .kanji-card { grid-template-columns: minmax(0,1fr); }
+}

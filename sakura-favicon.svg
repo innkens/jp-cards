@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>:root{--field:#FBEDE7;--flower:#B35745}@media(prefers-color-scheme:dark){:root{--field:#2C2326;--flower:#F2B49F}}</style>
+  <rect width="64" height="64" rx="15" fill="var(--field)"/>
+  <defs><path id="petal" d="M0 0c-8-4-12-11-8-16 2-3 6-3 8 0 2-3 6-3 8 0 4 5 0 12-8 16Z"/></defs>
+  <g transform="translate(32 32)" fill="none" stroke="var(--flower)" stroke-width="1.7" stroke-linejoin="round">
+    <use href="#petal"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/>
+  </g>
+</svg>

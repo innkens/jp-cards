@@ -1,0 +1,82 @@
+.speech-nav{position:relative;margin-inline-start:auto}.speech-nav summary,.tool-links a{display:flex;align-items:center;min-height:44px;padding:8px 13px;color:var(--ink);border-radius:12px;text-decoration:none;font-weight:var(--weight-emphasis)}.speech-nav summary:hover,.tool-links a:hover{background:var(--inset)}.speech-nav summary::after{content:'⌄';margin-inline-start:8px}.tool-links{position:absolute;z-index:5;inset-inline-end:0;min-width:190px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:var(--shadow)}.tools-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start;gap:16px;margin-top:22px}.tools-grid textarea{font-family:var(--font-japanese);line-height:var(--leading-input-ja);width:100%;resize:vertical;min-height:180px}.speech-settings{margin-top:16px}.tools-grid .speech-settings{margin-top:0}.speech-settings .pronunciation{padding:0;margin:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px}.speech-settings [data-voice-warning]:empty{display:none}.compact-settings select{width:100%;font-size:var(--type-small)}.full-speech{margin-top:10px}.full-speech summary{color:var(--accent-text);width:max-content;font-weight:var(--weight-emphasis)}.speech-preview{max-height:390px;overflow:auto;margin-top:12px;line-height:var(--leading-japanese);padding:6px}.speech-preview:empty{display:none}.sentence{display:inline;padding:1px 4px;border-color:transparent;color:inherit;text-align:start;font-weight:var(--weight-japanese);line-height:var(--leading-japanese);overflow-wrap:anywhere}.reading-now,.sentence.reading-now{background:var(--peach-soft);border-radius:8px}.speech-preview u{text-underline-offset:.25em;text-decoration-thickness:.12em}.speech-history{list-style:none;padding:0;margin:0}.speech-history li+li{border-top:1px solid var(--line)}.speech-history li{padding:9px 0;overflow-wrap:anywhere}.tool-player{margin-top:16px}.tool-player progress{display:block;margin-block:12px}.mic-button{min-height:54px;border-radius:999px}.mic-row meter{width:90px;accent-color:var(--accent-text)}#mic-interim{color:var(--muted);font-style:italic;min-height:1.6em}.aligned{overflow-wrap:anywhere}.aligned .mismatch{color:var(--error);text-decoration:underline}.aligned .match{color:var(--accent-text)}@media(max-width:700px){body:has(.speech-nav details[open]){padding-bottom:calc(64px + env(safe-area-inset-bottom))}.speech-nav{position:fixed;z-index:3;bottom:0;left:0;right:0;background:var(--paper);border-top:1px solid var(--line);padding:4px 16px env(safe-area-inset-bottom)}.tool-links{inset:auto 16px 100% auto}.tools-grid{grid-template-columns:minmax(0,1fr)}.tool-player{position:sticky;bottom:calc(55px + env(safe-area-inset-bottom));z-index:2}.speech-settings .pronunciation{grid-template-columns:minmax(0,1fr)}.tools-grid~.tool-player small{display:block;line-height:var(--leading-control)}.mast{min-height:60px}body:has(header:not([hidden])) main{padding-bottom:76px}}.compact-disclosure>summary{display:none}@media(max-width:700px){.compact-disclosure>summary{display:list-item;color:var(--accent-text);font-weight:var(--weight-emphasis);min-height:44px}.compact-disclosure[open]{display:flex;flex-direction:column-reverse}.compact-disclosure[open]>summary{margin-top:8px}}
+
+.tts-layout { grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); align-items: start; }
+.tools-grid textarea[lang="ru"] { font-family: var(--font-body); line-height: var(--leading-body); }
+.tts-entry > .row, .tts-entry > .check, #translation-controls { margin-block: .75rem; }
+.speech-display-options { column-gap: 1.25rem; }
+#transcript-translation-controls { margin-block: .5rem .75rem; }
+.speech-preview .sentence.reading-now { color: var(--accent-hover); box-shadow: inset 0 -2px var(--accent); }
+.tts-ranges { display: grid; gap: 1rem; }
+.tts-editor button[aria-pressed="true"]:not(.primary) { border-color: currentColor; }
+.tts-editor .speech-preview:empty { display: none; }
+.tts-editor .speech-preview { overflow-wrap: anywhere; margin-block: 1rem; }
+.tts-editor .sentence { white-space: normal; text-align: start; max-width: 100%; }
+.tts-bilingual-line { margin-block: .5rem; }
+.tts-paragraph-end { margin-bottom: 1.15rem; }
+.tts-translation { font-size: var(--type-small); font-family: var(--font-body); padding-inline: .5rem; }
+.tts-player { position: static; margin-top: 1rem; }
+.tts-player progress, #speech-share { width: 100%; margin-block: .5rem; }
+.tts-modes, .tts-shortcuts { margin-top: .65rem; }
+.jp-keyboard { display: grid; gap: .75rem; }
+.jp-keyboard-frame { overflow-x: auto; padding: .55rem; background: var(--inset); border: 1px solid var(--line); border-radius: 14px; }
+.jp-keyboard-keys { display: grid; min-width: 31rem; gap: .3rem; }
+.jp-keyboard-row { display: flex; gap: .3rem; }
+.jp-keyboard-keys button { position: relative; flex: 1 1 0; min-width: 0; min-height: 48px; padding: .25rem; border-radius: 8px; touch-action: manipulation; }
+.jp-keyboard-keys .jp-keyboard-service { flex-grow: 1.65; background: var(--peach-soft); color: var(--ink); }
+.jp-keyboard-keys .jp-keyboard-service[aria-pressed=true] { background: var(--accent); color: var(--on); }
+.jp-keyboard-small { margin-inline: 7%; }
+.jp-keyboard-alternate { position: absolute; inset: .15rem auto auto .32rem; color: var(--muted); font-size: .68rem; line-height: 1; }
+.jp-keyboard-actions { column-gap: 1rem; }
+.jp-keyboard-keys button[lang=ja] { font-size: var(--type-kana); }
+.kana-edit { margin-block: .35rem; }
+.speech-guide { margin-top: 1rem; }
+.shell.speech-fullscreen { position: fixed; inset: 0; z-index: 100; width: 100%; max-width: none; height: 100%; margin: 0; overflow: auto; background: var(--bg, #fff8f4); overscroll-behavior: contain; }
+.speech-fullscreen > h1, .speech-fullscreen .tts-options, .speech-fullscreen .tts-entry, .speech-fullscreen .speech-guide { display: none; }
+.speech-fullscreen .tts-layout { display: block; max-width: 68rem; margin-inline: auto; }
+.speech-fullscreen .speech-preview { max-height: 62dvh; min-height: 30dvh; font-size: var(--type-reader); line-height: var(--leading-reader); }
+.speech-fullscreen .speech-preview .sentence { font-size: inherit; }
+.speech-fullscreen .tts-translation { font-size: var(--type-reader-translation); }
+@media (max-width: 760px) {
+  .tts-layout { grid-template-columns: minmax(0, 1fr); }
+  .tts-player { bottom: auto; }
+}
+
+.listening-notes { margin-block: 2.5rem; }
+.listening-notes section + section { margin-top: 2rem; }
+.listening-notes-grid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .875rem;
+}
+.listening-notes section:first-child .listening-notes-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.listening-notes li {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+}
+.listening-notes li p { margin: .65rem 0 0; }
+.listening-notes li p + .listening-notes-words { margin-top: .65rem; }
+.listening-notes-words { display: flex; flex-wrap: wrap; gap: .45rem; }
+.listening-notes-words button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding-block: .25rem;
+  background: var(--inset);
+  border-radius: .65rem;
+}
+.listening-notes-words svg { flex: none; color: var(--accent-text); }
+.listening-notes-words rt { font-size: .67em; }
+.speech-fullscreen .listening-notes { display: none; }
+@media (max-width: 760px) {
+  .listening-notes section:first-child .listening-notes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .listening-notes-grid,
+  .listening-notes section:first-child .listening-notes-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -103,11 +103,10 @@ const quickActions=c=>'<div class="row">'+tag('Озвучить пример','e
 function answer(c) {
   const settings=['N5','N4','N3'].includes(c.level)?{ruby:'always'}:deck().settings;
   const example=sentences(c.example).map(part=>'<span data-example-sentence>'+ruby(part.text,'example',settings)+'</span>').join(' ');
-  const playback=(japaneseField,japaneseLabel,russianField,russianLabel)=>'<div class="row">'+speakButton(japaneseField,c,japaneseLabel)+speakButton(russianField,c,russianLabel)+'</div>';
   return '<div class="answer"><section><h3>Значение</h3><p class="jp">'+ruby(c.explanation,'explanation',settings)+'</p>'
     +'<details open><summary class="muted">Русская транскрипция</summary><p class="muted">'+esc(c.explanationRu)+'</p></details>'
     +'<p><strong>Перевод</strong> · '+esc(c.explanationTranslation)+'</p>'+ '<div class="row">'+speakButton('explanation',c,'Прослушать объяснение на японском')+'</div>'+'</section>'
-    +'<section><h3>Пример</h3><p class="jp" data-example-line>'+example+'</p>'+playback('example','Прослушать пример на японском','exampleTranslation','Прослушать пример на русском')
+    +'<section><h3>Пример</h3><p class="jp" data-example-line>'+example+'</p><div class="row">'+speakButton('example',c,'Прослушать пример на японском')+'</div>'
     +'<details><summary>Показать перевод</summary><p>'+esc(c.exampleTranslation)+'</p></details></section>'+quickActions(c)+'</div>';
 }
 function chips() {

@@ -5,12 +5,17 @@ import {finishRomaji,katakana,physicalSymbols,stepRomaji} from './romaji.mjs';
 const key='jp-cards.keyboard.v1';
 const modeKey='jp-cards.keyboard.physical';
 const keys=(normal,shifted)=>Array.from(normal,(base,i)=>[base,shifted?.[i]??katakana(base)]);
-const controls=[
-  ...keys('1234567890-=','!@#$%^&*()_+'),['backspace'],['tab'],...keys('あいうえおかきくけこさしすせそたちつてと'),['line'],
-  ...keys('なにぬねのはひふへほまみむめもやゆよらり'),['shift'],
-  ...keys('るれろわをん'),['、','・'],['。','ー'],['shift'],
-  ['\u3099','\u3099','゛'],['\u309a','\u309a','゜'],...keys('ゃゅょっぁぃぅぇぉ'),['space']
+const rows=[
+  [...keys('1234567890-=','!@#$%^&*()_+'),['backspace']],
+  [['tab'],...keys('あいうえおかきくけこ')],
+  [...keys('さしすせそたちつてと'),['line']],
+  keys('なにぬねのはひふへほ'),
+  keys('まみむめもやゆよらり'),
+  [['shift'],...keys('るれろわをん'),['、','・'],['。','ー'],['shift']],
+  [['\u3099','\u3099','゛'],['\u309a','\u309a','゜'],...keys('ゃゅょっぁぃぅぇぉ')],
+  [['space']]
 ];
+const controls=rows.flat();
 const labels={backspace:'Стереть',tab:'Табуляция',line:'Новая строка',shift:'Shift — катакана',space:'Пробел'};
 const glyphs={backspace:'⌫',tab:'Tab',line:'↵',shift:'⇧',space:'Пробел'};
 const esc=text=>text.replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,14 +23,20 @@ const esc=text=>text.replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
   let physical=readLocal(modeKey,true)!==false;
   let shift='off',lastShift=-Infinity,pending='',pendingEnd=0,writing=false,composing=false,held=false;
-  host.innerHTML='<div class="jp-keyboard-keys" role="group" aria-label="Экранная японская клавиатура">'+controls.map(([base,alternate,label],i)=>{
+  let index=0;
+  const rowMarkup=rows.map((row,rowIndex)=>'<div class="jp-keyboard-row'+(rowIndex===6?' jp-keyboard-small':'')+'">'+row.map(([base,alternate,label])=>{
     const special=alternate===undefined;
-    return '<button type="button" data-kana-key="'+i+'"'+(base==='shift'?' aria-pressed="false"':'')+
-      (special||label?' aria-label="'+esc(labels[base]??label)+'"':' lang="ja"')+'>'+esc(glyphs[base]??label??base)+'</button>';
-  }).join('')+'</div><label class="check"><input type="checkbox" data-kana-physical '+(physical?'checked':'')+'> Печатать с клавиатуры компьютера</label>'+
+    const visible=glyphs[base]??label??base;
+    return '<button type="button" data-kana-key="'+index+++'"'+(base==='shift'?' aria-pressed="false"':'')+
+      (special?' class="jp-keyboard-service"':'')+' aria-label="'+esc(labels[base]??label??base)+'"'+(special?'':' lang="ja"')+'>'+
+      (alternate&&alternate!==base?'<span class="jp-keyboard-alternate" aria-hidden="true">'+esc(alternate)+'</span>':'')+
+      '<span class="jp-keyboard-face" aria-hidden="true">'+esc(visible)+'</span></button>';
+  }).join('')+'</div>').join('');
+  host.innerHTML='<div class="jp-keyboard-frame"><div class="jp-keyboard-keys" role="group" aria-label="Экранная японская клавиатура">'+rowMarkup+
+    '</div></div><div class="row between jp-keyboard-actions"><label class="check"><input type="checkbox" data-kana-physical '+(physical?'checked':'')+'> Печатать с клавиатуры компьютера</label>'+
     '<div class="row"><button type="button" data-kana-action="copy">Копировать</button>'+
     '<button type="button" data-kana-action="clear">Очистить</button>'+
-    '<button type="button" class="primary" data-kana-action="listen">Слушать</button></div>';
+    '<button type="button" class="primary" data-kana-action="listen">Слушать</button></div></div>';
   const buttons=[...host.querySelectorAll('[data-kana-key]')];
   const actions=[...host.querySelectorAll('[data-kana-action]')];
   const disabled=()=>{for(const button of actions)button.disabled=button.dataset.kanaAction==='clear'?!field.value:!field.value.trim();};
@@ -33,11 +44,17 @@ export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
   function renderKeys(){
     buttons.forEach((button,i)=>{
       const [base,alternate,label]=controls[i];
+      const face=button.querySelector('.jp-keyboard-face');
       if(base==='shift'){
         button.setAttribute('aria-pressed',String(shifted()));
-        button.textContent=shift==='locked'?'⇧ 🔒':'⇧';
+        face.textContent=shift==='locked'?'⇧ 🔒':'⇧';
         button.title=shift==='locked'?'Катакана зафиксирована':'Shift — катакана';
-      }else if(alternate!==undefined&&!label)button.textContent=shifted()?alternate:base;
+      }else if(alternate!==undefined&&!label){
+        const active=shifted()?alternate:base;
+        face.textContent=active;button.setAttribute('aria-label',active);
+        const corner=button.querySelector('.jp-keyboard-alternate');
+        if(corner)corner.textContent=shifted()?base:alternate;
+      }
     });
   }
   const hasPending=()=>pending&&field.value.slice(pendingEnd-pending.length,pendingEnd)===pending;

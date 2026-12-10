@@ -18,8 +18,15 @@
 .tts-player progress, #speech-share { width: 100%; margin-block: .5rem; }
 .tts-modes, .tts-shortcuts { margin-top: .65rem; }
 .jp-keyboard { display: grid; gap: .75rem; }
-.jp-keyboard-keys { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,42px),1fr)); gap: .3rem; }
-.jp-keyboard-keys button { min-width: 0; padding: .2rem; touch-action: manipulation; }
+.jp-keyboard-frame { overflow-x: auto; padding: .55rem; background: var(--inset); border: 1px solid var(--line); border-radius: 14px; }
+.jp-keyboard-keys { display: grid; min-width: 31rem; gap: .3rem; }
+.jp-keyboard-row { display: flex; gap: .3rem; }
+.jp-keyboard-keys button { position: relative; flex: 1 1 0; min-width: 0; min-height: 48px; padding: .25rem; border-radius: 8px; touch-action: manipulation; }
+.jp-keyboard-keys .jp-keyboard-service { flex-grow: 1.65; background: var(--peach-soft); color: var(--ink); }
+.jp-keyboard-keys .jp-keyboard-service[aria-pressed=true] { background: var(--accent); color: var(--on); }
+.jp-keyboard-small { margin-inline: 7%; }
+.jp-keyboard-alternate { position: absolute; inset: .15rem auto auto .32rem; color: var(--muted); font-size: .68rem; line-height: 1; }
+.jp-keyboard-actions { column-gap: 1rem; }
 .jp-keyboard-keys button[lang=ja] { font-size: var(--type-kana); }
 .kana-edit { margin-block: .35rem; }
 .speech-guide { margin-top: 1rem; }

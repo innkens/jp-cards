@@ -11,6 +11,7 @@ import {kanjiQuery,unicodeKanji} from './dist/kanji.mjs';
 import {recognizeTegaki} from './server/tegaki.mjs';
 import {fallbackCard} from './dist/card-fallback.mjs';
 import {japaneseSpeechPayload,synthesizeJapanese} from './server/japanese-speech.mjs';
+import {learning} from './server/learning.mjs';
 import {sharedAudio} from './dist/speech/playback.mjs';
 
 const utterances=[];
@@ -174,6 +175,28 @@ test('the site dictionary annotates Japanese words and preserves kana, line brea
   assert.ok(tokens.some(({base,reading})=>base==='学校'&&reading==='がっこう'));
   assert.ok(tokens.some(({base,reading})=>base==='行'&&reading==='い'));
   assert.ok(tokens.some(({base,reading})=>base==='日本語'&&reading==='にほんご'));
+  const names='𠮷田さんと髙橋さんは東京へ行きます。';
+  const marked=annotate(tokenizer,names);
+  assert.equal(marked.map(token=>token.base).join(''),names);
+  assert.ok(marked.some(({base,reading})=>base==='𠮷田'&&reading==='よしだ'));
+  assert.ok(marked.some(({base,reading})=>base==='髙橋'&&reading==='たかはし'));
+});
+test('learning endpoints return aligned translation and generated card data',async()=>{
+  const request=(tool,data)=>new Request('https://example.test/api/learning/'+tool,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const env={GEMINI_API_KEY:'fixture'};
+  const mock=async(_url,options)=>{
+    assert.equal(options.headers['x-goog-api-key'],'fixture');
+    const input=JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
+    const result=Array.isArray(input)?['Сегодня воскресенье.','Завтра понедельник.']:{cards:[demo[0]]};
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(result)}]}}]});
+  };
+  const lines=['今日は日曜日です。','明日は月曜日です。'];
+  assert.equal((await learning(request('translation',{lines}),{})).status,503);
+  assert.deepEqual(await (await learning(request('translation',{lines}),env,mock)).json(),
+    ['Сегодня воскресенье.','Завтра понедельник.']);
+  assert.equal((await learning(request('translation',{lines:['猫']}),env,mock)).status,502);
+  assert.deepEqual(await (await learning(request('card',{word:'食べる',level:'N5'}),env,mock)).json(),{cards:[demo[0]]});
 });
 test('continuous recognition emits each final fragment once',()=>{
   const finals=[],updates=[];
@@ -211,10 +234,28 @@ test('dictation installs and uses the device Japanese pack',async()=>{
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(engines.at(-1).processLocally,true);
     assert.equal(engines.at(-1).lang,'ja-JP');
-    assert.deepEqual(states,['preparing','recording','recording']);
+    assert.deepEqual(states,['preparing','recording']);
   }finally{
     delete Recognition.available;delete Recognition.install;stt.stopRecognition({immediate:true});
   }
+});
+test('a failed local speech engine hands off to the browser service once',async()=>{
+  const Recognition=globalThis.SpeechRecognition;
+  Recognition.available=async()=> 'available';
+  const errors=[];
+  try{
+    stt.record({preferLocal:true,onState(){},onFinal(){},onInterim(){},onError:code=>errors.push(code)});
+    await new Promise(resolve=>setImmediate(resolve));
+    const local=engines.at(-1);
+    assert.equal(local.processLocally,true);
+    local.onerror({error:'network'});
+    const fallback=engines.at(-1);
+    assert.notEqual(fallback,local);
+    assert.ok(!fallback.processLocally);
+    fallback.onerror({error:'network'});
+    assert.deepEqual(errors,['network']);
+    assert.equal(stt.recognitionState(),'idle');
+  }finally{delete Recognition.available;stt.stopRecognition({immediate:true});}
 });
 test('tegaki forwards the original strokes and returns five single Japanese signs in order',async()=>{
   const strokes=[[[20,40,90],[100,101,100]],[[40,40],[20,80]]];

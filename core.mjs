@@ -1,3 +1,5 @@
+import {demo} from './demo.mjs';
+
 export const levels = ['N5','N4','N3','N2','N1'];
 export const defaults = {ruby:'default', voice:'', rate:1, rateRu:1, auto:false, translation:false};
 export const fields = ['word','reading','level','partOfSpeech','explanation','explanationKana','explanationTranslation','example','exampleTranslation'];
@@ -86,12 +88,13 @@ export const uuid = () => crypto.randomUUID();
 export const makeDeck = (title,level) => ({id:uuid(),title,level,createdAt:Date.now(),settings:{...defaults}});
 export const makeCard = (row,deckId) => ({...row,...initialProgress,id:uuid(),deckId,createdAt:Date.now(),readingRu:kanaToRu(row.reading),explanationRu:kanaToRu(row.explanationKana)});
 
-export function validateCard(row) {
-  if (!row || fields.some(field=>typeof row[field]!=='string' || !row[field].trim()) || !levels.includes(row.level)) throw Error('Заполните все поля карточки.');
+export function validateCard(row, dictionary=false) {
+  const required=dictionary?['word','reading','explanationTranslation']:fields;
+  if (!row || fields.some(field=>typeof row[field]!=='string') || required.some(field=>!row[field].trim()) || !levels.includes(row.level)) throw Error(dictionary?'Заполните слово, чтение и перевод.':'Заполните все поля карточки.');
   if (rubyFields.some(field=>missingRuby(row[field]))) throw Error('Похоже, у кандзи нет чтения.');
   if ([row.word,row.explanation,row.example].some(text=>/\p{Script=Latin}/u.test(text))) throw Error('Используйте японскую письменность в японских полях.');
-  if (![row.reading,row.explanationKana].every(text=>/^[\p{Script=Hiragana}\p{Script=Katakana}\p{Punctuation}\sー]+$/u.test(text))) throw Error('Запишите чтение и объяснение каной.');
-  if (!/\*\*[^*]+\*\*/u.test(row.example)) throw Error('Выделите слово в примере двойными звёздочками.');
+  if (![row.reading,row.explanationKana].filter(text=>!dictionary||text).every(text=>/^[\p{Script=Hiragana}\p{Script=Katakana}\p{Punctuation}\sー]+$/u.test(text))) throw Error('Запишите чтение и объяснение каной.');
+  if (row.example&&!/\*\*[^*]+\*\*/u.test(row.example)) throw Error('Выделите слово в примере двойными звёздочками.');
   return row;
 }
 
@@ -115,6 +118,7 @@ export function migrate(value) {
     const date=progress.dueAt==null?null:(typeof progress.dueAt==='number'?progress.dueAt:Date.parse(progress.dueAt));
     const number=(key,fallback)=>typeof progress[key]==='number' && Number.isFinite(progress[key]) && progress[key]>=0 ? progress[key]:fallback;
     return {...row,id:card.id,deckId:card.deckId,createdAt:card.createdAt??Date.now(),...(card.draft===true?{draft:true}:{}),
+      ...(typeof card.dictionary==='string'&&card.dictionary?{dictionary:card.dictionary}:{}),
       ...(Number.isFinite(card.bestSpeechScore)?{bestSpeechScore:Math.max(0,Math.min(1,card.bestSpeechScore))}:{}),
       ...(Number.isFinite(card.speechAttempts)?{speechAttempts:Math.max(0,Math.floor(card.speechAttempts))}:{}),
       level:levels.includes(row.level)?row.level:(decks.find(d=>d.id===card.deckId).level==='mixed'?'N5':decks.find(d=>d.id===card.deckId).level),
@@ -122,7 +126,21 @@ export function migrate(value) {
       dueAt:Number.isFinite(date)?date:null,ease:Math.max(1.3,number('ease',2.5)),interval:number('interval',0),reps:Math.floor(number('reps',0)),lapses:Math.floor(number('lapses',0)),
       lastGrade:[0,1,2,3].includes(progress.lastGrade)?progress.lastGrade:({'Повторить':0,'Знаю':2,again:0,know:2}[progress.lastGrade]??null)};
   });
-  return {version:3,decks,cards,days:Array.isArray(value.days)?value.days.filter(x=>typeof x==='string'):[],theme:value.theme==='dark'?'dark':'light'};
+  const obsolete=new Set();
+  for(const deck of decks){
+    if(deck.title!=='Демо-колода N5'||deck.level!=='N5')continue;
+    const members=cards.filter(card=>card.deckId===deck.id);
+    const keys=new Set(members.map(duplicateKey));
+    if(!demo.every(sample=>keys.has(duplicateKey(sample))))continue;
+    const untouched=members.length===demo.length&&members.every(card=>
+      !card.draft&&!card.dictionary&&!card.speechAttempts&&!card.bestSpeechScore&&
+      Object.keys(initialProgress).every(key=>card[key]===initialProgress[key])&&
+      demo.some(sample=>fields.every(key=>sample[key]===card[key])));
+    if(untouched)obsolete.add(deck.id);
+    else deck.title='Японский N5';
+  }
+  return {version:3,decks:decks.filter(deck=>!obsolete.has(deck.id)),cards:cards.filter(card=>!obsolete.has(card.deckId)),
+    days:Array.isArray(value.days)?value.days.filter(x=>typeof x==='string'):[],theme:value.theme==='dark'?'dark':'light'};
 }
 export function merge(current, incoming) {
   const decks = new Map(current.decks.map(d=>[d.id,d]));

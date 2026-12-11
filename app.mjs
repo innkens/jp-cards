@@ -617,7 +617,7 @@ const tools=setupTools({
 });
 const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text)});
 const tegaki=setupTegaki(app,{notify,base,listen:text=>tools.transcribe(text)});
-const kanji=setupKanji(app,{base,open:(sign,group)=>go('kanji',deckId,true,sign?'/'+encodeURIComponent(sign):group?'#kanji-strokes-'+group:'')});
+const kanji=setupKanji(app,{base,speak:(sign,known)=>tools.transcribe(sign,known),open:(sign,group)=>go('kanji',deckId,true,sign?'/'+encodeURIComponent(sign):group?'#kanji-strokes-'+group:'')});
 const reading=setupReading(app,{base,notify,open:id=>go('reading',deckId,true,id?'/'+id:'')});
 const minna=setupMinna(app);
 const firstCard=id=>deckCards(id).find(c=>!c.draft&&c.example);

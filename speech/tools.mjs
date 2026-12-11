@@ -10,8 +10,8 @@ import {hasKanji,readings} from './furigana.mjs';
 const ttsKey='jp-speech.tts.v1',sttKey='jp-speech.stt.v1';
 const safeHistory=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x?.text==='string'&&Number.isFinite(x.date)).slice(0,max):[];
 const previous=tts.readLocal(ttsKey,{})??{},past=tts.readLocal(sttKey,{})??{};
-const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:previous.ruby===true,loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
-  showTranslation:Boolean(previous.showTranslation),translationText:typeof previous.translationText==='string'&&!previous.manualTranslation?previous.translationText:'',
+const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:false,loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
+  showTranslation:false,translationText:typeof previous.translationText==='string'&&!previous.manualTranslation?previous.translationText:'',
   manualText:typeof previous.manualText==='string'?previous.manualText:previous.manualTranslation&&typeof previous.translationText==='string'?previous.translationText:'',
   history:safeHistory(previous.history,20)};
 const dictation={text:typeof past.text==='string'?past.text:'',history:safeHistory(past.history,10),ruby:false,
@@ -78,7 +78,10 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     clearTimeout(writeTimer);writeTimer=setTimeout(persist,200);
   }
   function persist(){
-    clearTimeout(writeTimer);tts.writeLocal(ttsKey,voiceState);tts.writeLocal(sttKey,dictation);
+    clearTimeout(writeTimer);
+    const {ruby:voiceRuby,showTranslation:voiceTranslation,...savedVoice}=voiceState;
+    const {ruby:dictationRuby,showTranslation:dictationTranslation,...savedDictation}=dictation;
+    tts.writeLocal(ttsKey,savedVoice);tts.writeLocal(sttKey,savedDictation);
   }
   function addHistory(list,text,max){
     if(!text.trim())return;
@@ -88,6 +91,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     persist();
   }
   function mount(next){
+    if(next==='tts'&&view!=='tts'){voiceState.ruby=false;voiceState.showTranslation=false;}
     if(next==='stt'&&view!=='stt'){dictation.ruby=false;dictation.showTranslation=false;}
     view=next;
     if(view==='tts'&&globalThis.location){
@@ -378,9 +382,8 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     },onFinish:()=>{playing='idle';step=-1;boundary=null;if(view==='tts')updateTts();}});
     if(playing!=='idle'){addHistory(voiceState.history,text,20);paintHistory();}
   }
-  function transcribe(text,known=null,play=false,level=null){
+  function transcribe(text,known=null,play=false){
     go('tts');
-    if(level)voiceState.ruby=['N5','N4','N3'].includes(level);
     setText(text,known);renderTts();
     if(play)startTts();
   }
@@ -420,15 +423,17 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   function updateTranscriptReading(){
     const output=app.querySelector('#transcript-reading'),status=app.querySelector('#transcript-ruby-status');
     if(!output)return;
-    const revision=++transcriptRevision,text=dictation.text;
+    const revision=++transcriptRevision,text=transcriptNode()?.value??dictation.text;
     clearTimeout(transcriptTimer);
     output.hidden=true;status.textContent='';
-    if(!dictation.ruby||!text.trim())return;
+    if(!dictation.ruby)return;
+    if(!text.trim()){status.textContent='Фуригана появится после распознавания текста с кандзи.';return;}
+    if(!hasKanji(text)){status.textContent='В распознанном тексте нет кандзи. Кана уже показывает чтение.';return;}
     if(Array.from(text).length>5000){status.textContent='Фуригана доступна для текста до 5000 символов.';return;}
     transcriptTimer=setTimeout(async()=>{
       status.textContent=hasKanji(text)?'Размечаем чтение…':'';
       try{
-        const [tokens]=await readings([text]);
+        const [tokens]=await withDeadline(10000,null,()=>readings([text]));
         if(revision!==transcriptRevision)return;
         output.innerHTML=rubyTokens(tokens);output.hidden=false;
         status.textContent=tokens.some(token=>!token.reading&&hasKanji(token.base))?'Словарь не определил чтение отдельных кандзи.':'';
@@ -634,7 +639,8 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     }
     if(event.target.id!=='show-ruby')return;
     voiceState.ruby=event.target.checked;saveSoon();
-    if(voiceState.ruby)requestRuby();else{annotateJob?.abort();annotateJob=null;annotationMessage='';updateTts();}
+    if(voiceState.ruby){updateTts();void requestRuby();}
+    else{annotateJob?.abort();annotateJob=null;annotationMessage='';updateTts();}
     updateTts();
   });
   document.addEventListener('keydown',event=>{

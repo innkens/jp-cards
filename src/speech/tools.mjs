@@ -39,14 +39,14 @@ tts.onVoices(()=>{
   for(const control of document.querySelectorAll('[data-voice]'))control.innerHTML=voiceOptions(control.dataset.voice);
   for(const warning of document.querySelectorAll('[data-voice-warning]'))warning.textContent=tts.voiceWarning();
 });
-export function pronunciation(){
+export function pronunciation({showHighlight=true}={}){
   const mobile=globalThis.matchMedia?.('(max-width: 700px)').matches??false;
   return '<section class="panel speech-settings" aria-label="Настройки произношения">'
     +'<p class="muted" data-voice-warning>'+e(tts.voiceWarning())+'</p>'
     +'<details class="compact-disclosure" '+(mobile?'':'open')+'><summary>Скорость · японский <span data-rate-summary>'+outputValue('rate',tts.speechSettings.rate)+'</span></summary>'
     +'<div class="pronunciation compact-settings"><div>'+slider('rate')+voiceSelect('ja')+'</div><div>'+slider('rateRu')+voiceSelect('ru')+'</div></div></details>'
     +'<details class="full-speech"><summary>Все настройки</summary><div class="pronunciation">'+['pitch','volume','sentencePause','paragraphPause'].map(slider).join('')+'</div>'
-    +[['highlight','Подсветка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
+    +(showHighlight?[['highlight','Подсветка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join(''):'')
     +'</details></section>';
 }
 function rubyHtml(markup){

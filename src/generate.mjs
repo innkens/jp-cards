@@ -34,6 +34,7 @@ export async function generateCards(words,preferred,signal,receive,fallback,know
     let instance;
     let row;
     let failure;
+    const draft=()=>({...Object.fromEntries(fields.map(field=>[field,''])),word,level:levels.includes(preferred)?preferred:'N5',draft:true});
     try {
       if(!available)throw Error('Встроенная языковая модель недоступна.');
       instance=await withDeadline(2200,signal,async localSignal=>{
@@ -54,16 +55,19 @@ export async function generateCards(words,preferred,signal,receive,fallback,know
           validateCard(candidate);
           if(inputKey(candidate.word)!==word)throw Error('Модель изменила исходное слово.');
           row=explicit?{...candidate,level:preferred}:candidate;break;
-        }catch(error){signal.throwIfAborted();failure=error;if(error.name==='TimeoutError')break;}
+        }catch(error){
+          signal.throwIfAborted();failure=error;
+          if(error.name==='TimeoutError'){available=false;break;}
+        }
       }
-    }catch(error){signal.throwIfAborted();failure=error;}
+    }catch(error){signal.throwIfAborted();failure=error;available=false;}
     finally{instance?.destroy();}
     if(!row&&serverAvailable){
       try{
         const result=await withDeadline(6500,signal,async localSignal=>{
           const response=await fetch('/api/learning/card',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({word,level:preferred}),signal:localSignal});
-          if(response.status===503)serverAvailable=false;
+          if([404,405,502,503,504].includes(response.status))serverAvailable=false;
           if(!response.ok)return null;
           return response.json();
         });
@@ -72,13 +76,13 @@ export async function generateCards(words,preferred,signal,receive,fallback,know
           validateCard(candidate);
           if(inputKey(candidate.word)===word)row=levels.includes(preferred)?{...candidate,level:preferred}:candidate;
         }
-      }catch(error){signal.throwIfAborted();failure=error;}
+      }catch(error){signal.throwIfAborted();failure=error;serverAvailable=false;}
     }
     if(!row&&fallback){
-      try{row=await withDeadline(2800,signal,()=>fallback(word,preferred));}
+      try{row=await withDeadline(2800,signal,()=>fallback(word,preferred))??draft();}
       catch(error){
         signal.throwIfAborted();
-        row={...Object.fromEntries(fields.map(field=>[field,''])),word,level:levels.includes(preferred)?preferred:'N5',draft:true};
+        row=draft();
       }
       signal.throwIfAborted();
     }

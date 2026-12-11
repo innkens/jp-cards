@@ -385,9 +385,10 @@ function addWords(id,preset='',levelOverride,completing=false) {
     +'<label class="field">Уровень карточек'+select('preferred',[['mixed','Определить автоматически'],...levelOptions],levelOverride??d.level)+'</label>'
     +'<p class="muted">Сначала сайт ищет готовую карточку. Если её нет, он заполнит поля с помощью доступной модели. Если модель недоступна, слово сохранится как черновик.</p>'
     +'<div class="row"><button class="primary">'+(completing?'Дополнить автоматически':'Создать автоматически')+'</button>'
-    +(completing?'':tag('Создать вручную','manual',id,'','type="button"'))+'</div>',data=>{
+    +(completing?'':'<button value="draft">Сохранить без ИИ</button>'+tag('Создать вручную','manual',id,'','type="button"'))+'</div>',(data,submitter)=>{
       if(generation) return;
       const lines=data.get('words').split(/\r?\n/u), seen=new Set(), words=[];
+      if(submitter?.value==='draft'){saveDrafts(id,lines,data.get('preferred'));return;}
       const existingWords=new Set(deckCards(id).filter(card=>!card.draft).map(card=>core.inputKey(card.word)));
       let skipped=0;
       for(const line of lines) {
@@ -529,7 +530,7 @@ const reading=setupReading(app,{base,notify,open:id=>go('reading',deckId,true,id
 const minna=setupMinna(app);
 const firstCard=id=>deckCards(id).find(c=>!c.draft&&c.example);
 function exampleTool(c){
-  if(c)tools.transcribe(clean(c.example),c.example,true,c.level);
+  if(c)tools.transcribe(clean(c.example),c.example,true);
 }
 function practiceTool(c,kind){
   if(!c)return;

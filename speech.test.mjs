@@ -397,6 +397,23 @@ test('automatic creation uses a ready card before checking a language model',asy
     assert.equal(availabilityChecks,0);
   }finally{globalThis.LanguageModel=model;}
 });
+test('a statically hosted site saves drafts and skips repeated calls to a missing card API',async()=>{
+  const {window,fetch,LanguageModel}=globalThis;
+  let requests=0;
+  globalThis.window={};
+  globalThis.LanguageModel=undefined;
+  globalThis.fetch=async()=>{requests++;return new Response(null,{status:404});};
+  try{
+    const rows=[];
+    await generateCards(['カメラ','テレビ'],'N4',new AbortController().signal,(row,_word,error)=>{
+      assert.equal(error,null);rows.push(row);
+    },async()=>null,knownCard);
+    assert.deepEqual(rows.map(({word,level,draft})=>({word,level,draft})),[
+      {word:'カメラ',level:'N4',draft:true},{word:'テレビ',level:'N4',draft:true}
+    ]);
+    assert.equal(requests,1);
+  }finally{Object.assign(globalThis,{window,fetch,LanguageModel});}
+});
 test('kanji catalog groups real strokes and accepts only one known Japanese sign',async()=>{
   const data=async name=>JSON.parse(await readFile(new URL('./dist/kanji-data/'+name+'.json',import.meta.url),'utf8'));
   const groups=await data('catalog');

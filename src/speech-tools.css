@@ -80,3 +80,12 @@
   .listening-notes-grid,
   .listening-notes section:first-child .listening-notes-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+#speak-preview[data-furigana]:not(:empty) {
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .65rem;
+}
+#speak-preview[data-furigana] ruby { ruby-position: over; }
+#speak-preview[data-furigana] rt { font-size: max(.65em, .875rem); }

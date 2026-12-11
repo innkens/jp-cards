@@ -16,7 +16,7 @@ function loadDictionary(){
 
 const kanji=/[\p{Script=Han}々]/u;
 const hiragana=text=>text.replace(/[ァ-ヶ]/gu,char=>String.fromCharCode(char.charCodeAt(0)-0x60));
-export const standaloneReading=entry=>hiragana(entry?.kun?.find(value=>!/[.\-]/u.test(value))??entry?.on?.[0]??'');
+export const standaloneReading=entry=>hiragana(entry?.kun?.find(value=>!/[.\-]/u.test(value))??entry?.on?.[0]??entry?.kun?.[0]?.split('.')[0].replaceAll('-','')??'');
 const escapeRegex=text=>text.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&');
 const variants={'髙':'高','𠮷':'吉','﨑':'崎','邉':'辺','邊':'辺'};
 const numeral=/[\p{Nd}〇零一二三四五六七八九十百千万億兆壱弐参拾]/u;

@@ -230,17 +230,17 @@ function cardResults() {
     +(c.draft?tag('Дополнить автоматически','complete-draft',c.id):'')
     +tag('Сбросить прогресс','reset',c.id)+tag('Удалить','remove-card',c.id,'danger')+'</div><p class="muted">Следующее повторение · '+(c.dueAt===null?'ещё не назначено':dateLabel(c.dueAt))+'</p></details>').join('')+'</div>';
 }
-let studyDirection='ja-ru';
 const currentCard=()=>card(session.preview?session.queue[session.index??0]:session.queue[0]);
 function beginPreview(id,cardId){
   const cards=orderedDeckCards(id).filter(item=>!item.draft);
   const index=cardId?cards.findIndex(item=>item.id===cardId):0;
   if(!cards.length||index<0)return;
-  session={queue:cards.map(item=>item.id),index,total:cards.length,log:[],revealed:false,preview:true,direction:studyDirection};
+  session={queue:cards.map(item=>item.id),index,total:cards.length,log:[],revealed:false,preview:true};
   resetAnswer();
   go('study',id);
 }
-function resetAnswer(){
+function resetAnswer(direction='ja-ru'){
+  session.direction=direction;
   session.revealed=false;
 }
 function directionControl(reverse){
@@ -262,7 +262,7 @@ function sessionPage() {
     return '<div class="study">'+exit+'<div class="panel"><h1>Учить</h1><p class="muted">'+esc(deck().title)+'</p>'+chips()
       +(n?'<p>Карточек на сегодня · '+n+'</p>'+tag('Начать подход','start',deckId,'primary'):'<p>Для выбранных уровней сегодня нет новых карточек и повторений.</p>'+tag('Добавить карточку','manual',deckId,'primary'))+'</div></div>';
   }
-  const c=currentCard(), dictionary=isWordList(deckId), reverse=(session.direction??studyDirection)==='ru-ja';
+  const c=currentCard(), dictionary=isWordList(deckId), reverse=(session.direction??'ja-ru')==='ru-ja';
   const done=session.preview?(session.index??0):session.total-session.queue.length;
   const next=(!session.preview||done<session.total-1)?tag(session.revealed?'Следующая карточка':'Пропустить','next-card','','primary'):'';
   const previous=session.preview&&done>0?tag('Предыдущая карточка','previous-card'):'';
@@ -630,7 +630,7 @@ document.querySelector('#import-file').addEventListener('change',async event=>{
 function start() {
   const queue=reviewable().map(c=>c.id);
   if (!queue.length) {go('study-setup');return;}
-  session={queue,total:queue.length,log:[],revealed:false,direction:studyDirection};
+  session={queue,total:queue.length,log:[],revealed:false};
   resetAnswer();
   go('study');autoSpeak();
 }
@@ -726,8 +726,8 @@ const actions={
   },
   backup:()=>download('ohayoshechki-backup-'+stamp(Date.now())+'.json',JSON.stringify(library,null,2),'application/json'),
   'study-direction':id=>{
-    if(page!=='study'||(session.direction??studyDirection)===id)return;
-    studyDirection=id;session.direction=id;stopSpeech();resetAnswer();
+    if(page!=='study'||(session.direction??'ja-ru')===id)return;
+    stopSpeech();resetAnswer(id);
     if(history.state?.notebook)history.replaceState(historyEntry(),'');
     render();app.querySelector('[data-action=study-direction][data-id="'+id+'"]')?.focus();
   },

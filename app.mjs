@@ -275,7 +275,7 @@ function sessionPage() {
     +'</div>'
     +(session.revealed?(reverse?'<div class="front study-revealed" aria-live="polite">'+studyJapanese(c)+'</div>':answer(c)):'')
     +'<div class="row study-reveal">'+tag(session.revealed?'Скрыть ответ':'Показать ответ','reveal','','primary','aria-expanded="'+session.revealed+'"')+'</div>'
-    +(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation()+(dictionary?'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>':'')+'</div>';
+    +(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation({showHighlight:!deckId.startsWith('ready:')})+(dictionary?'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>':'')+'</div>';
 }
 function studyJapanese(c){
   return '<div class="word '+(Array.from(clean(c.word)).length>10?'word-phrase':'')+'">'+cardRuby(c)+'</div>'
@@ -289,7 +289,7 @@ function listeningPage() {
       '<div class="panel current"><p aria-live="polite" class="muted">'+(listen.index+1)+' / '+queue.length+'</p><div class="word">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p><div class="row">'
       +tag(listen.playing?'Пауза':'Воспроизвести','play','','primary')+tag('Назад','step','-1','',listen.index===0?'disabled':'')+tag('Вперёд','step','1','',listen.index===queue.length-1?'disabled':'')
       +select('Режим',[['full','Слово, объяснение и пример'],['word','Только слова'],['translation','С переводом объяснения']],listen.mode)
-      +'</div>'+answer(c)+'</div>'+pronunciation()+'<div class="row section" aria-label="Очередь">'+queue.map((item,i)=>tag(ruby(item.word),'jump',i,'','aria-pressed="'+(i===listen.index)+'"')).join('')+'</div>');
+      +'</div>'+answer(c)+'</div>'+pronunciation({showHighlight:!deckId.startsWith('ready:')})+'<div class="row section" aria-label="Очередь">'+queue.map((item,i)=>tag(ruby(item.word),'jump',i,'','aria-pressed="'+(i===listen.index)+'"')).join('')+'</div>');
 }
 const toolsPage=()=>page==='tts'||page==='stt'||page==='dictation';
 const base=document.documentElement.dataset.base??'';

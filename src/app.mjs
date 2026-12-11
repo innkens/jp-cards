@@ -148,7 +148,7 @@ async function openReady(id){
   if(!entry)return;
   const deckId='ready:'+id;
   const expected=entry.count??entry.rows.length;
-  const show=()=>{if(entry.rows)go('deck',deckId);else beginPreview(deckId);};
+  const show=()=>beginPreview(deckId);
   if(library.decks.some(deck=>deck.id===deckId)&&deckCards(deckId).length>=expected){show();return;}
   const sourcePage=page;
   try{
@@ -256,7 +256,7 @@ function sessionPage() {
     const accuracy=session.log.length?Math.round(strong.length/session.log.length*100):0;
     return '<div class="study"><nav class="row">'+homeLink+'</nav><div class="panel"><h1>Итоги подхода</h1><p>Пройдено '+done.length+' · выучено уверенно '+strong.length+' · осталось на сегодня '+reviewable().length+'</p><p>Точность '+accuracy+'% · '+esc(per||'Нет пройденных карточек')+'</p><div class="row">'+tag('Ещё подход','start',deckId,'primary')+tag('К колодам','home')+'</div></div></div>';
   }
-  const exit='<nav class="row between">'+homeLink+tag(session?.preview&&page==='study'?'К колоде':'Выйти','exit','','bare')+'</nav>';
+  const exit='<nav class="row between">'+homeLink+(page==='study'&&deckId?.startsWith('ready:')?'':tag(session?.preview&&page==='study'?'К колоде':'Выйти','exit','','bare'))+'</nav>';
   if (page==='study-setup') {
     const n=reviewable().length;
     return '<div class="study">'+exit+'<div class="panel"><h1>Учить</h1><p class="muted">'+esc(deck().title)+'</p>'+chips()
@@ -859,6 +859,7 @@ window.addEventListener('popstate',event=>{
   const entry=event.state;
   if(entry?.notebook&&libraryPages.has(entry.page)&&library.decks.some(item=>item.id===entry.deckId)){
     let next=entry.page;
+    if(next==='deck'&&entry.deckId.startsWith('ready:')){go('home',null,false);return;}
     if(next==='study'||next==='result'){
       session=entry.session;
       if(!session||(next==='study'&&(!session.queue.length||!session.queue.every(id=>card(id)?.deckId===entry.deckId))))next='deck';

@@ -156,20 +156,19 @@ async function openReady(id){
     const data=await readyWords;
     const rows=entry.rows?data.phrases[id]:id==='verbs'?data.verbs:data.vocabulary.slice(0,entry.count);
     if(page!==sourcePage)return;
-    if(!library.decks.some(deck=>deck.id===deckId)){
-      const history=new Map(library.cards.filter(card=>card.deckId.startsWith('ready:')&&card.dictionary)
-        .map(card=>[core.duplicateKey(card),card]));
-      if(!library.decks.some(deck=>deck.id===deckId))library.decks.push({...makeDeck(entry.title,'mixed'),id:deckId});
-      for(const [source,word,reading,meaning] of rows){
-        if(existing.has(clean(word)))continue;
-        const row={...Object.fromEntries(fields.map(key=>[key,''])),word,reading,explanationTranslation:meaning,level:'N5',simple:true,...(source?{dictionary:source}:{})};
-        const created=makeCard(row,deckId);
-        const prior=history.get(core.duplicateKey(created));
-        if(prior)for(const key of Object.keys(core.initialProgress))created[key]=prior[key];
-        library.cards.push(created);
-      }
-      changed();
+    const existing=new Set(deckCards(deckId).map(card=>clean(card.word)));
+    const history=new Map(library.cards.filter(card=>card.deckId.startsWith('ready:')&&card.dictionary)
+      .map(card=>[core.duplicateKey(card),card]));
+    if(!library.decks.some(deck=>deck.id===deckId))library.decks.push({...makeDeck(entry.title,'mixed'),id:deckId});
+    for(const [source,word,reading,meaning] of rows){
+      if(existing.has(clean(word)))continue;
+      const row={...Object.fromEntries(fields.map(key=>[key,''])),word,reading,explanationTranslation:meaning,level:'N5',simple:true,...(source?{dictionary:source}:{})};
+      const created=makeCard(row,deckId);
+      const prior=history.get(core.duplicateKey(created));
+      if(prior)for(const key of Object.keys(core.initialProgress))created[key]=prior[key];
+      library.cards.push(created);
     }
+    changed();
     go('deck',deckId);
   }catch{notify('Не удалось открыть готовую колоду. Попробуйте ещё раз.');}
 }

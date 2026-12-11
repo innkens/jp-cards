@@ -230,63 +230,23 @@ function cardResults() {
     +(c.draft?tag('Дополнить автоматически','complete-draft',c.id):'')
     +tag('Сбросить прогресс','reset',c.id)+tag('Удалить','remove-card',c.id,'danger')+'</div><p class="muted">Следующее повторение · '+(c.dueAt===null?'ещё не назначено':dateLabel(c.dueAt))+'</p></details>').join('')+'</div>';
 }
-const normalizeAnswer=text=>text.toLocaleLowerCase('ru').replaceAll('ё','е').replace(/\p{Punctuation}/gu,' ').replace(/\s+/gu,' ').trim();
+let studyDirection='ja-ru';
 const currentCard=()=>card(session.preview?session.queue[session.index??0]:session.queue[0]);
 function beginPreview(id,cardId){
   const cards=orderedDeckCards(id).filter(item=>!item.draft);
   const index=cardId?cards.findIndex(item=>item.id===cardId):0;
   if(!cards.length||index<0)return;
-  session={queue:cards.map(item=>item.id),index,total:cards.length,log:[],revealed:false,preview:true};
+  session={queue:cards.map(item=>item.id),index,total:cards.length,log:[],revealed:false,preview:true,direction:studyDirection};
   resetAnswer();
   go('study',id);
 }
-function answerOptions(c){
-  const correct=c.explanationTranslation.trim();
-  if(!correct)return [];
-  const equivalents=new Set([correct,...correct.split(/[·;,]/u)].map(normalizeAnswer));
-  const alternatives=new Map();
-  for(const item of deckCards(c.deckId)){
-    const label=item.explanationTranslation.trim(),key=normalizeAnswer(label);
-    if(item.id!==c.id&&!item.draft&&key&&!equivalents.has(key))alternatives.set(key,label);
-  }
-  const shuffle=items=>{
-    for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]];}
-    return items;
-  };
-  if(!alternatives.size)return [];
-  return shuffle([correct,...shuffle([...alternatives.values()]).slice(0,3)]);
-}
 function resetAnswer(){
-  session.revealed=false;session.match=null;session.response='';session.mode='choice';session.options=answerOptions(currentCard());
+  session.revealed=false;
 }
-function checkAnswer(response){
-  const expected=currentCard().explanationTranslation;
-  session.response=response;
-  const value=normalizeAnswer(response);
-  session.match=[expected,...expected.split(/[·;,]/u)].some(meaning=>normalizeAnswer(meaning)===value&&value!=='');
-  if(session.preview&&session.match)creditAnswer();
-  actions.reveal();
-}
-function creditAnswer(){
-  const c=currentCard();
-  session.credited??=[];
-  if(session.credited.includes(c.id))return;
-  session.credited.push(c.id);
-  saveReview(c,2);
-  if(history.state?.notebook)history.replaceState(historyEntry(),'');
-}
-function questionMarkup(c){
-  if(session.revealed){
-    const feedback=typeof session.match!=='boolean'?'':session.match?'<p role="status">Ответ засчитан.</p>':
-      '<div role="status"><p><strong>Ваш ответ:</strong> '+esc(session.response)+'</p><p><strong>Ответ в карточке:</strong> '+esc(c.explanationTranslation)+'</p></div>';
-    return feedback+answer(c)+(session.match===false?'<div class="row">'+tag('Исправить и проверить снова','retry-answer')+tag('Мой ответ был правильным','accept-answer')+'</div>':'');
-  }
-  const options=session.options??=[];
-  const typing=session.mode==='typing'||!options.length;
-  const input='<form id="study-answer" class="study-answer section"><label>Введите ответ <input name="answer" required value="'+esc(session.response??'')+'"></label><button type="submit">Проверить</button></form>';
-  const choices='<div class="study-choices section" role="group" aria-label="Варианты ответа">'+options.map((option,i)=>tag(esc(option),'choose-answer',i)).join('')+'</div>';
-  return tag('Показать ответ','reveal','','primary')+(typing?input:choices)
-    +(options.length?tag(typing?'Выбрать вариант':'Ввести ответ','answer-mode','','bare'):'');
+function directionControl(reverse){
+  return '<div class="study-direction" role="group" aria-label="Направление перевода">'
+    +tag('JA → RU','study-direction','ja-ru','','aria-label="Японский → русский" aria-pressed="'+!reverse+'"')
+    +tag('RU → JA','study-direction','ru-ja','','aria-label="Русский → японский" aria-pressed="'+reverse+'"')+'</div>';
 }
 function sessionPage() {
   const homeLink='<a class="brand" href="'+base+'/" data-action="home" aria-label="おはよう — на главную"><span class="mark" lang="ja">おはよう</span></a>';
@@ -302,16 +262,25 @@ function sessionPage() {
     return '<div class="study">'+exit+'<div class="panel"><h1>Учить</h1><p class="muted">'+esc(deck().title)+'</p>'+chips()
       +(n?'<p>Карточек на сегодня · '+n+'</p>'+tag('Начать подход','start',deckId,'primary'):'<p>Для выбранных уровней сегодня нет новых карточек и повторений.</p>'+tag('Добавить карточку','manual',deckId,'primary'))+'</div></div>';
   }
-  const c=currentCard(), dictionary=isWordList(deckId);
+  const c=currentCard(), dictionary=isWordList(deckId), reverse=(session.direction??studyDirection)==='ru-ja';
   const done=session.preview?(session.index??0):session.total-session.queue.length;
-  const next=(!session.preview||done<session.total-1)?tag('Следующая карточка','next-card','','primary'):'';
+  const next=(!session.preview||done<session.total-1)?tag(session.revealed?'Следующая карточка':'Пропустить','next-card','','primary'):'';
   const previous=session.preview&&done>0?tag('Предыдущая карточка','previous-card'):'';
   const shuffle=session.preview&&session.total>1?tag('Перемешать','shuffle-deck',deckId):'';
   const navigation=previous||next||shuffle?'<div class="row section card-navigation">'+previous+next+shuffle+'</div>':'';
   return '<div class="study'+(dictionary?' dictionary-study':'')+'">'+exit+'<progress max="'+session.total+'" value="'+done+'" aria-label="Прогресс подхода"></progress><p class="muted" aria-live="polite">'+(done+1)+' / '+session.total+'</p>'
-    +'<div class="panel study-card">'+(dictionary?'<p class="dictionary-study-title muted">'+esc(deck().title)+'</p>':'')+'<div class="front" aria-live="polite"><div class="word '+(Array.from(clean(c.word)).length>10?'word-phrase':'')+'">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p>'
-    +'<div class="row" style="justify-content:center">'+(session.revealed&&!c.deckId.startsWith('ready:')?'<span>'+esc(c.partOfSpeech)+'</span>':'')+speakButton('word',c,'Прослушать')+'</div></div>'
-    +questionMarkup(c)+(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation()+(dictionary?'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>':'')+'</div>';
+    +'<div class="panel study-card">'+(dictionary?'<p class="dictionary-study-title muted">'+esc(deck().title)+'</p>':'')
+    +directionControl(reverse)+'<div class="front" aria-live="polite">'
+    +(reverse?'<div class="word word-phrase" lang="ru">'+esc(c.explanationTranslation)+'</div>':studyJapanese(c))
+    +'</div>'
+    +(session.revealed?(reverse?'<div class="front study-revealed" aria-live="polite">'+studyJapanese(c)+'</div>':answer(c)):
+      '<div class="row study-reveal">'+tag('Показать ответ','reveal','','primary')+'</div>')
+    +(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation()+(dictionary?'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>':'')+'</div>';
+}
+function studyJapanese(c){
+  return '<div class="word '+(Array.from(clean(c.word)).length>10?'word-phrase':'')+'">'+cardRuby(c)+'</div>'
+    +'<p><span lang="ja">'+esc(c.reading)+'</span>'+(c.readingRu?' · '+esc(c.readingRu):'')+'</p>'
+    +'<div class="row study-audio">'+speakButton('word',c,'Прослушать')+'</div>';
 }
 function listeningPage() {
   const queue=listenable(), c=queue[listen.index];
@@ -661,7 +630,7 @@ document.querySelector('#import-file').addEventListener('change',async event=>{
 function start() {
   const queue=reviewable().map(c=>c.id);
   if (!queue.length) {go('study-setup');return;}
-  session={queue,total:queue.length,log:[],revealed:false};
+  session={queue,total:queue.length,log:[],revealed:false,direction:studyDirection};
   resetAnswer();
   go('study');autoSpeak();
 }
@@ -756,10 +725,12 @@ const actions={
       +tag('Закрыть','close','','','type="button"')+'</div>',()=>{});
   },
   backup:()=>download('ohayoshechki-backup-'+stamp(Date.now())+'.json',JSON.stringify(library,null,2),'application/json'),
-  'answer-mode':()=>{session.mode=session.mode==='typing'?'choice':'typing';render();if(session.mode==='typing')app.querySelector('[name=answer]')?.focus();},
-  'choose-answer':id=>checkAnswer(session.options[Number(id)]),
-  'retry-answer':()=>{session.revealed=false;session.match=null;session.mode='typing';render();app.querySelector('[name=answer]')?.focus();},
-  'accept-answer':()=>{session.match=true;if(session.preview)creditAnswer();actions.reveal();},
+  'study-direction':id=>{
+    if(page!=='study'||(session.direction??studyDirection)===id)return;
+    studyDirection=id;session.direction=id;stopSpeech();resetAnswer();
+    if(history.state?.notebook)history.replaceState(historyEntry(),'');
+    render();app.querySelector('[data-action=study-direction][data-id="'+id+'"]')?.focus();
+  },
   'previous-card':()=>moveCard(-1),
   'shuffle-deck':id=>{
     const ordered=orderedDeckCards(id);
@@ -835,13 +806,9 @@ const actions={
   },
   exit:()=>leaveStudy('deck'),
   reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=next-card]')?.focus();},
-  'next-card':()=>{if(session.preview)moveCard(1);else grade(session.match===false?1:2);},play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
+  'next-card':()=>{if(session.preview)moveCard(1);else grade(2);},play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
 };
-app.addEventListener('submit',event=>{
-  if(event.target.id!=='study-answer'||page!=='study'||session.revealed)return;
-  event.preventDefault();
-  checkAnswer(String(new FormData(event.target).get('answer')??''));
-});
+
 function closeToolsOutside(event){
   if(toolsMenu.open&&!toolsMenu.contains(event.target))toolsMenu.open=false;
 }
@@ -886,7 +853,7 @@ document.addEventListener('keydown',event=>{
   if(page!=='study'||event.target.matches('input,textarea,select'))return;
   if(!session.revealed&&[' ','Enter'].includes(event.key)&&!event.target.closest('button:not([data-action=reveal])')){event.preventDefault();actions.reveal();}
   else if(session.revealed&&event.key==='Enter'&&!event.target.closest('button:not([data-action=next-card]),a')){event.preventDefault();actions['next-card']();}
-  else if(event.code==='KeyS'){event.preventDefault();const b=app.querySelector('[data-action=speak][data-what=word]');if(b)b.click();else speak(clean(currentCard().word),'ja-JP',deck().settings);}
+  else if(event.code==='KeyS'){event.preventDefault();const b=app.querySelector('[data-action=speak][data-what=word]');if(b)b.click();}
 });
 window.addEventListener('popstate',event=>{
   const entry=event.state;

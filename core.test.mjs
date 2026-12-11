@@ -14,6 +14,17 @@ test('practical kana transcription',()=>{
   assert.deepEqual(['たべる','とうきょう','がっこう','こんにちは','わたし は がっこう へ いく'].map(kanaToRu),['табэру','токё','гакко','коннитива','ватаси ва гакко э ику']);
 });
 test('demo cards satisfy the editor schema',()=>assert.equal(demo.map(validateCard).length,10));
+test('the old demo deck is removed only when its built-in cards are untouched',()=>{
+  const deck=makeDeck('Демо-колода N5','N5');
+  const cards=demo.map(row=>makeCard(row,deck.id));
+  const spare=makeDeck('Моя колода','N5');
+  assert.deepEqual(migrate({decks:[deck,spare],cards}).decks.map(deck=>deck.id),[spare.id]);
+  const reviewed={...cards[0],...review(cards[0],2)};
+  const restored=migrate({decks:[deck],cards:[reviewed,...cards.slice(1)]});
+  assert.equal(restored.decks[0].title,'Японский N5');
+  assert.equal(restored.cards[0].dueAt,reviewed.dueAt);
+  assert.equal(migrate({decks:[deck],cards:[cards[0]]}).cards.length,1);
+});
 test('migration, merge and scheduling retain card identity and progress',()=>{
   const now=new Date(2026,11,9,15).getTime();
   const d=makeDeck('Демо','N5');

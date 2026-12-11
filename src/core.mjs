@@ -1,3 +1,5 @@
+import {demo} from './demo.mjs';
+
 export const levels = ['N5','N4','N3','N2','N1'];
 export const defaults = {ruby:'default', voice:'', rate:1, rateRu:1, auto:false, translation:false};
 export const fields = ['word','reading','level','partOfSpeech','explanation','explanationKana','explanationTranslation','example','exampleTranslation'];
@@ -124,7 +126,21 @@ export function migrate(value) {
       dueAt:Number.isFinite(date)?date:null,ease:Math.max(1.3,number('ease',2.5)),interval:number('interval',0),reps:Math.floor(number('reps',0)),lapses:Math.floor(number('lapses',0)),
       lastGrade:[0,1,2,3].includes(progress.lastGrade)?progress.lastGrade:({'Повторить':0,'Знаю':2,again:0,know:2}[progress.lastGrade]??null)};
   });
-  return {version:3,decks,cards,days:Array.isArray(value.days)?value.days.filter(x=>typeof x==='string'):[],theme:value.theme==='dark'?'dark':'light'};
+  const obsolete=new Set();
+  for(const deck of decks){
+    if(deck.title!=='Демо-колода N5'||deck.level!=='N5')continue;
+    const members=cards.filter(card=>card.deckId===deck.id);
+    const keys=new Set(members.map(duplicateKey));
+    if(!demo.every(sample=>keys.has(duplicateKey(sample))))continue;
+    const untouched=members.length===demo.length&&members.every(card=>
+      !card.draft&&!card.dictionary&&!card.speechAttempts&&!card.bestSpeechScore&&
+      Object.keys(initialProgress).every(key=>card[key]===initialProgress[key])&&
+      demo.some(sample=>fields.every(key=>sample[key]===card[key])));
+    if(untouched)obsolete.add(deck.id);
+    else deck.title='Японский N5';
+  }
+  return {version:3,decks:decks.filter(deck=>!obsolete.has(deck.id)),cards:cards.filter(card=>!obsolete.has(card.deckId)),
+    days:Array.isArray(value.days)?value.days.filter(x=>typeof x==='string'):[],theme:value.theme==='dark'?'dark':'light'};
 }
 export function merge(current, incoming) {
   const decks = new Map(current.decks.map(d=>[d.id,d]));

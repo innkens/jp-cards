@@ -98,7 +98,7 @@ const quickActions=c=>'<div class="row">'+tag('Озвучить пример','e
 function answer(c) {
   if(c.simple&&!c.dictionary)return '<div class="answer"><section><h3>Перевод</h3><p>'+esc(c.explanationTranslation)+'</p></section></div>';
   if(c.dictionary&&!c.explanation&&!c.example)return '<div class="answer"><section><h3>Значение</h3><p>'+esc(c.explanationTranslation)+'</p>'
-    +'<p class="muted"><a href="https://ru.wiktionary.org/wiki/'+encodeURIComponent(c.dictionary)+'">Викисловарь</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>'
+    +(c.deckId.startsWith('ready:')?'':'<p class="muted"><a href="https://ru.wiktionary.org/wiki/'+encodeURIComponent(c.dictionary)+'">Викисловарь</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>')
     +tag('Проверить произношение','pronounce',c.id)+'</section></div>';
   const settings=['N5','N4','N3'].includes(c.level)?{ruby:'always'}:deck().settings;
   const example=sentences(c.example).map(part=>'<span data-example-sentence>'+ruby(part.text,'example',settings)+'</span>').join(' ');
@@ -331,6 +331,11 @@ const libraryPages=new Set(['deck','study','study-setup','result','listen']);
 const historyEntry=()=>({notebook:true,page,deckId,session:page==='study'||page==='result'?session:null});
 const routedPage=()=>['kanji','reading'].find(key=>routePath().startsWith(base+routes[key]+'/'))??Object.keys(routes).find(key=>base+routes[key]===routePath())??'home';
 function render(focus=false) {
+  const footerDictionary=document.querySelector('#version-footer [data-source-dictionary]');
+  if(footerDictionary){
+    const entry=page==='study'&&deckId?.startsWith('ready:')&&session?.revealed?currentCard()?.dictionary:null;
+    footerDictionary.href=entry?'https://ru.wiktionary.org/wiki/'+encodeURIComponent(entry):'https://ru.wiktionary.org/';
+  }
   document.documentElement.dataset.theme=library.theme;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
   decoration.update(page==='home');

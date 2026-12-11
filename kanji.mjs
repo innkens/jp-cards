@@ -145,7 +145,7 @@ export function setupKanji(app,{base,open,speak}){
     if(!anchor||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
     if(anchor.dataset.kanjiGroup){
-      history.replaceState(null,'',groupHref(anchor.dataset.kanjiGroup));
+      history.replaceState(history.state,'',groupHref(anchor.dataset.kanjiGroup));
       expandGroup(anchor.dataset.kanjiGroup,true);
     }else open(anchor.dataset.kanjiSign??'',anchor.dataset.kanjiCountBack??'');
   });

@@ -19,6 +19,7 @@ const app=document.querySelector('#app');
 const dialog=document.querySelector('#dialog');
 const toast=document.querySelector('#toast');
 const header=document.querySelector('#header');
+const toolsMenu=header.querySelector('.speech-nav details');
 
 /** @typedef {ReturnType<typeof migrate>} Library */
 /** @type {Library} */
@@ -245,6 +246,8 @@ const base=document.documentElement.dataset.base??'';
 const routes={tts:'/speak',stt:'/listen',keyboard:'/keyboard',tegaki:'/ru/japanese/tegaki',kanji:'/kanji',minna:'/minna',reading:'/reading',versions:'/versions'};
 const routePath=()=>location.pathname.replace(/\/$/u,'');
 const kanjiRoute=()=>routePath().slice((base+routes.kanji+'/').length);
+const libraryPages=new Set(['deck','study','study-setup','result','listen']);
+const historyEntry=()=>({notebook:true,page,deckId,session:page==='study'||page==='result'?session:null});
 const routedPage=()=>['kanji','reading'].find(key=>routePath().startsWith(base+routes[key]+'/'))??Object.keys(routes).find(key=>base+routes[key]===routePath())??'home';
 function render(focus=false) {
   document.documentElement.dataset.theme=library.theme;
@@ -285,7 +288,7 @@ function go(next,id=deckId,updateHistory=true,detail='') {
   if(page==='kanji')kanji.leave();
   if(page==='reading')reading.leave();
   if(toolsPage())tools.leave();
-  document.querySelector('.speech-nav details[open]')?.removeAttribute('open');
+  toolsMenu.open=false;
   stopRecognition({immediate:true});
   pauseSequence();
   stopSpeech();
@@ -296,7 +299,12 @@ function go(next,id=deckId,updateHistory=true,detail='') {
   deckId=id;page=next;
   const path=base+(routes[next]??'/')+detail;
   const currentPath=routePath()+(next==='kanji'?location.hash:'');
-  if(updateHistory&&location.protocol!=='file:'&&currentPath!==path.replace(/\/$/u,''))history.pushState(null,'',path);
+  if(updateHistory&&location.protocol!=='file:'){
+    const previous=history.state;
+    if(currentPath!==path.replace(/\/$/u,'')||previous?.page!==next||
+      (libraryPages.has(next)&&previous.deckId!==id))history.pushState(historyEntry(),'',path);
+    else history.replaceState(historyEntry(),'');
+  }
   if (next==='listen') listen={index:0,mode:deck().settings.translation||deckCards().some(card=>card.simple)?'translation':'full',playing:false};
   render(true);window.scrollTo(0,0);
 }
@@ -716,6 +724,7 @@ const actions={
     if(session.queue.length<2)return;
     stopSpeech();
     session.queue.shift();session.revealed=false;session.match=null;
+    if(history.state?.notebook)history.replaceState(historyEntry(),'');
     render(true);window.scrollTo(0,0);
   },play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
 };
@@ -728,6 +737,11 @@ app.addEventListener('submit',event=>{
   session.match=[expected,...expected.split(/[·;,]/u)].some(meaning=>normalize(meaning)===value&&value!=='');
   actions.reveal();
 });
+function closeToolsOutside(event){
+  if(toolsMenu.open&&!toolsMenu.contains(event.target))toolsMenu.open=false;
+}
+document.addEventListener('pointerdown',closeToolsOutside,true);
+document.addEventListener('click',closeToolsOutside,true);
 document.addEventListener('click',event=>{
   const element=event.target.closest('[data-action]');
   if(!element) return;
@@ -760,15 +774,30 @@ app.addEventListener('change',event=>{
 });
 document.addEventListener('keydown',event=>{
   if(event.repeat||dialog.open||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.key==='Escape'&&toolsMenu.open){
+    event.preventDefault();toolsMenu.open=false;toolsMenu.querySelector('summary').focus();return;
+  }
   if(event.key==='Enter'&&event.target.matches('[data-action=ruby]')){event.target.click();event.preventDefault();return;}
   if(page!=='study'||event.target.matches('input,textarea,select'))return;
   if(!session.revealed&&[' ','Enter'].includes(event.key)&&!event.target.closest('button:not([data-action=reveal])')){event.preventDefault();actions.reveal();}
   else if(session.revealed&&event.key==='Enter'&&!event.target.closest('button:not([data-action=next-card]),a')){event.preventDefault();actions['next-card']();}
   else if(event.code==='KeyS'){event.preventDefault();const b=app.querySelector('[data-action=speak][data-what=word]');if(b)b.click();else speak(clean(card(session.queue[0]).word),'ja-JP',deck().settings);}
 });
-window.addEventListener('popstate',()=>go(routedPage(),deckId,false));
+window.addEventListener('popstate',event=>{
+  const entry=event.state;
+  if(entry?.notebook&&libraryPages.has(entry.page)&&library.decks.some(item=>item.id===entry.deckId)){
+    let next=entry.page;
+    if(next==='study'||next==='result'){
+      session=entry.session;
+      if(!session||(next==='study'&&!session.queue.every(id=>card(id)?.deckId===entry.deckId)))next='deck';
+    }
+    go(next,entry.deckId,false);return;
+  }
+  go(routedPage(),null,false);
+});
 const decoration=setupDecoration();
 page=routedPage();
+if(location.protocol!=='file:')history.replaceState(historyEntry(),'');
 render();
 showVersion(document.querySelector('#version-footer'));
 showWhatsNew(openDialog);

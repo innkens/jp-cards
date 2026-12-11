@@ -158,12 +158,15 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   function scheduleTranslation(delay=0){
     clearTimeout(translationTimer);
     if(view!=='tts'||!voiceState.showTranslation||!voiceState.text.trim()||voiceState.manualText.trim())return;
+    const sign=voiceState.text.trim();
+    if(/^\p{Script=Han}$/u.test(sign)){
+      const meaning=Object.hasOwn(kanjiMeanings,sign)?kanjiMeanings[sign]:'';
+      if(voiceState.translationText!==meaning)setTranslation(meaning);
+      translationMessage=meaning?'Значение из справочника.':'Русское значение этого знака пока не добавлено. Можно ввести его вручную.';
+      paintTranslationStatus();paintPreview();return;
+    }
     if(usableTranslation(voiceState.translationText.split(/\r?\n/u),tts.sentences(voiceState.text)))return;
     if(voiceState.translationText){setTranslation('');paintPreview();}
-    const sign=voiceState.text.trim();
-    if(Array.from(sign).length===1&&Object.hasOwn(kanjiMeanings,sign)){
-      setTranslation(kanjiMeanings[sign]);translationMessage='Значение из справочника.';paintTranslationStatus();paintPreview();return;
-    }
     if(Array.from(voiceState.text).length>5000){
       translationMessage='Автоматический перевод доступен для текста до 5000 символов.';
       paintTranslationStatus();return;

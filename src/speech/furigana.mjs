@@ -66,8 +66,10 @@ export async function readings(lines){
       const response=await fetch(new URL('../kanji-data/'+shard+'.json',import.meta.url));
       if(response.ok){
         const entry=(await response.json())[sign];
-        const reading=standaloneReading(entry);
-        if(reading)return [[{base:lines[0],reading:hiragana(reading)}]];
+        if(entry){
+          const reading=standaloneReading(entry);
+          return [[reading?{base:lines[0],reading}:{base:lines[0]}]];
+        }
       }
     }catch{}
   }

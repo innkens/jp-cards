@@ -64,13 +64,14 @@ export function setupKanji(app,{base,open,speak}){
   function cardMarkup(sign,card){
     const related=[...new Set(['文','日',...Array.from(catalog[card.count]??'')])]
       .filter(item=>item!==sign&&catalog[card.count]?.includes(item)).slice(0,8);
-    const meaningsRu=meanings[sign];
+    const meaningsRu=meanings[sign], reading=standaloneReading(card);
     return '<nav class="row kanji-back">'+link('','К каталогу')+'</nav>'
       +'<div class="kanji-card"><section class="panel kanji-details"><h1 lang="ja">'+sign+'</h1>'
       +'<div class="row"><span class="badge">Черт: '+card.count+'</span>'+(card.joyo?'<span class="badge" lang="ja">常用漢字</span>':'')+'</div>'
       +'<dl><div hidden><dt>Unicode</dt><dd>'+unicodeKanji(sign)+'</dd></div>'
       +'<dt>Онъёми</dt><dd lang="ja">'+escape(card.on.join('、')||'—')+'</dd>'
       +'<dt>Кунъёми</dt><dd lang="ja">'+escape(card.kun.join('、')||'—')+'</dd>'
+      +'<dt>Чтение для фуриганы</dt><dd'+(reading?' lang="ja"':'')+'>'+escape(reading||'Чтение для отдельного знака не указано в словаре.')+'</dd>'
       +'<dt>Значение</dt><dd data-kanji-meaning>'+escape(meaningsRu||'Русское значение пока не добавлено.')+'</dd></dl>'
       +(!meaningsRu&&card.en.length?'<p lang="en" class="muted">'+escape(card.en.join('; '))+'</p>':'')
       +(sign==='日'?'<p><a href="https://kanji.reader.bz/shodo/%E6%97%A5">Каллиграфия 日</a></p>':'')
@@ -88,7 +89,7 @@ export function setupKanji(app,{base,open,speak}){
       const value=app.querySelector('[data-kanji-meaning]');
       translator=await globalThis.Translator.create({...options,signal});
       const result=await translator.translate(card.en.join('; '),{signal});
-      if(!signal.aborted&&value.isConnected&&result.trim())value.textContent=result;
+      if(!signal.aborted&&value.isConnected&&/\p{Script=Cyrillic}/u.test(result))value.textContent='Автоматический перевод словарного значения: '+result;
     }catch{}finally{translator?.destroy();}
   }
   function focusHeading(){

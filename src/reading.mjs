@@ -42,14 +42,14 @@ export function setupReading(app,{base,notify,open}){
   function lessonCards(){
     const results=app.querySelector('[data-reading-results]');
     if(!results)return;
-    const groups=groupLessons(lessons,filter);
-    results.innerHTML=groups.map(([key,items])=>'<section class="section"><h2>'+escape(filter.group==='topic'?topics[key]:key)+'</h2><div class="reading-grid">'+items.map(lesson=>{
+    const items=groupLessons(lessons,filter).flatMap(([,entries])=>entries);
+    results.innerHTML=items.length?'<div class="reading-grid">'+items.map(lesson=>{
       const text=lesson.body.join(' ');
       const clip=Array.from(text).slice(0,78).join('');
       return '<article class="panel reading-card"><div class="row"><span class="badge">'+lesson.level+'</span><small>'+topics[lesson.topic]+'</small></div>'+
         '<small class="reading-volume">'+lessonMetadata(lesson,false)+'</small><h3 lang="ja">'+escape(lesson.title)+'</h3><p class="reading-excerpt muted" lang="ja">'+escape(clip)+(clip.length<text.length?'…':'')+'</p>'+
         '<div class="reading-card-footer"><small>'+lesson.questions.length+' вопр.</small>'+link(lesson.id,'Читать <span aria-hidden="true">→</span>','reading-link')+'</div></article>';
-    }).join('')+'</div></section>').join('')||'<p class="panel">По этому фильтру текстов нет.</p>';
+    }).join('')+'</div>':'<p class="panel">По этому фильтру текстов нет.</p>';
   }
   function tabs(ownMode){
     return '<nav class="row reading-tabs" aria-label="Режим чтения">'+link('','Готовые тексты',ownMode?'reading-link':'reading-link selected')+
@@ -57,7 +57,7 @@ export function setupReading(app,{base,notify,open}){
   }
   function catalog(){
     app.innerHTML='<h1>Чтение</h1>'+tabs(false)+'<div class="panel row reading-filters">'+
-      '<label class="field">Группировать<select data-reading-filter="group">'+option('level','По уровню',filter.group)+option('topic','По теме',filter.group)+'</select></label>'+
+      '<label class="field">Порядок карточек<select data-reading-filter="group">'+option('level','По уровню',filter.group)+option('topic','По теме',filter.group)+'</select></label>'+
       '<label class="field">Уровень<select data-reading-filter="level">'+option('','Все уровни',filter.level)+levels.map(level=>option(level,level,filter.level)).join('')+'</select></label>'+
       '<label class="field">Тема<select data-reading-filter="topic">'+option('','Все темы',filter.topic)+Object.entries(topics).map(([key,label])=>option(key,label,filter.topic)).join('')+
       '</select></label></div><div data-reading-results></div>';

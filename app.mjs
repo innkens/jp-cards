@@ -137,9 +137,17 @@ function home() {
     +'<section class="section" id="ready-decks"><h2>Готовые колоды <span class="muted">· '+topics.length+'</span></h2>'+readyGrid(topics)
     +'</section>';
 }
+const isWordList=id=>wordLists.some(item=>'ready:'+item.id===id);
 function readyGrid(entries){
-  return '<div class="grid">'+entries.map(item=>'<article class="deck"><h3>'+esc(item.title)+'</h3><p class="muted">'+(item.count??item.rows.length)+' карточек</p>'
-    +tag('Открыть колоду','ready-deck',item.id,'primary','aria-label="Открыть колоду '+esc(item.title)+'"')+'</article>').join('')+'</div>';
+  const dictionaries=entries===wordLists;
+  return '<div class="ready-grid '+(dictionaries?'dictionary-grid':'theme-grid')+'">'+entries.map(item=>{
+    const id='ready:'+item.id, active=dictionaries&&page==='study'&&deckId===id;
+    return '<article class="deck ready-tile'+(active?' ready-tile-active':'')+'">'
+      +'<div class="ready-tile-count">'+(item.count??item.rows.length)+(active?'<small>Открыта</small>':'')+'</div>'
+      +'<h3>'+esc(item.title)+'</h3>'
+      +tag(dictionaries?'Открыть карточки':'Открыть колоду','ready-deck',item.id,'ready-tile-link','aria-label="Открыть колоду '+esc(item.title)+'"')
+      +'</article>';
+  }).join('')+'</div>';
 }
 let readyWords;
 async function openReady(id){
@@ -147,7 +155,8 @@ async function openReady(id){
   if(!entry)return;
   const deckId='ready:'+id;
   const expected=entry.count??entry.rows.length;
-  if(library.decks.some(deck=>deck.id===deckId)&&deckCards(deckId).length>=expected){go('deck',deckId);return;}
+  const show=()=>{if(entry.rows)go('deck',deckId);else beginPreview(deckId);};
+  if(library.decks.some(deck=>deck.id===deckId)&&deckCards(deckId).length>=expected){show();return;}
   const sourcePage=page;
   try{
     readyWords??=fetch(new URL('./ready-words.json',import.meta.url),{signal:AbortSignal.timeout(8000)}).then(response=>{
@@ -170,7 +179,7 @@ async function openReady(id){
       library.cards.push(created);
     }
     changed();
-    go('deck',deckId);
+    show();
   }catch{notify('Не удалось открыть готовую колоду. Попробуйте ещё раз.');}
 }
 function homeResults() {
@@ -232,6 +241,14 @@ function cardResults() {
 }
 const normalizeAnswer=text=>text.toLocaleLowerCase('ru').replaceAll('ё','е').replace(/\p{Punctuation}/gu,' ').replace(/\s+/gu,' ').trim();
 const currentCard=()=>card(session.preview?session.queue[session.index??0]:session.queue[0]);
+function beginPreview(id,cardId){
+  const cards=orderedDeckCards(id).filter(item=>!item.draft);
+  const index=cardId?cards.findIndex(item=>item.id===cardId):0;
+  if(!cards.length||index<0)return;
+  session={queue:cards.map(item=>item.id),index,total:cards.length,log:[],revealed:false,preview:true};
+  resetAnswer();
+  go('study',id);
+}
 function answerOptions(c){
   const correct=c.explanationTranslation.trim();
   if(!correct)return [];
@@ -294,16 +311,16 @@ function sessionPage() {
     return '<div class="study">'+exit+'<div class="panel"><h1>Учить</h1><p class="muted">'+esc(deck().title)+'</p>'+chips()
       +(n?'<p>Карточек на сегодня · '+n+'</p>'+tag('Начать подход','start',deckId,'primary'):'<p>Для выбранных уровней сегодня нет новых карточек и повторений.</p>'+tag('Добавить карточку','manual',deckId,'primary'))+'</div></div>';
   }
-  const c=currentCard();
+  const c=currentCard(), dictionary=isWordList(deckId);
   const done=session.preview?(session.index??0):session.total-session.queue.length;
   const next=(!session.preview||done<session.total-1)?tag('Следующая карточка','next-card','','primary'):'';
   const previous=session.preview&&done>0?tag('Предыдущая карточка','previous-card'):'';
   const shuffle=session.preview&&session.total>1?tag('Перемешать','shuffle-deck',deckId):'';
   const navigation=previous||next||shuffle?'<div class="row section card-navigation">'+previous+next+shuffle+'</div>':'';
-  return '<div class="study">'+exit+'<progress max="'+session.total+'" value="'+done+'" aria-label="Прогресс подхода"></progress><p class="muted" aria-live="polite">'+(done+1)+' / '+session.total+'</p>'
-    +'<div class="panel study-card"><div class="front" aria-live="polite"><div class="word '+(Array.from(clean(c.word)).length>10?'word-phrase':'')+'">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p>'
+  return '<div class="study'+(dictionary?' dictionary-study':'')+'">'+exit+'<progress max="'+session.total+'" value="'+done+'" aria-label="Прогресс подхода"></progress><p class="muted" aria-live="polite">'+(done+1)+' / '+session.total+'</p>'
+    +'<div class="panel study-card">'+(dictionary?'<p class="dictionary-study-title muted">'+esc(deck().title)+'</p>':'')+'<div class="front" aria-live="polite"><div class="word '+(Array.from(clean(c.word)).length>10?'word-phrase':'')+'">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p>'
     +'<div class="row" style="justify-content:center">'+(session.revealed&&!c.deckId.startsWith('ready:')?levelBadge(c.level)+'<span>'+esc(c.partOfSpeech)+'</span>':'')+speakButton('word',c,'Прослушать')+'</div></div>'
-    +questionMarkup(c)+(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation()+'</div>';
+    +questionMarkup(c)+(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation()+(dictionary?'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>':'')+'</div>';
 }
 function listeningPage() {
   const queue=listenable(), c=queue[listen.index];
@@ -761,15 +778,7 @@ const actions={
     }
     render();app.querySelector('[data-action=shuffle-deck]')?.focus();notify('Карточки перемешаны');
   },
-  'open-card':id=>{
-    const opened=card(id);
-    if(!opened||opened.deckId!==deckId||opened.draft)return;
-    const cards=orderedDeckCards().filter(item=>!item.draft);
-    const index=cards.findIndex(item=>item.id===id);
-    session={queue:cards.map(item=>item.id),index,total:cards.length,log:[],revealed:false,preview:true};
-    resetAnswer();
-    go('study');
-  },
+  'open-card':id=>beginPreview(deckId,id),
   'manage-cards':id=>{
     dialog.close();
     go('deck',id);

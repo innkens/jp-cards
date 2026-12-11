@@ -323,7 +323,8 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     paintPreview();playbackUi();paintTranslationStatus();
     const message=app.querySelector('#annotation-status');
     if(message){
-      message.textContent=annotationMessage;
+      const kanaOnly=voiceState.ruby&&/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(voiceState.text)&&!hasKanji(voiceState.text);
+      message.textContent=kanaOnly?'Текст написан каной (хираганой или катаканой). Фуригана показывает чтение кандзи.':annotationMessage;
       if(annotationMessage&&!annotateJob&&voiceState.ruby)message.insertAdjacentHTML('beforeend',' '+button('Повторить','ruby-retry'));
     }
   }

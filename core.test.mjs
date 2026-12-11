@@ -45,11 +45,16 @@ test('a full JSON backup restores a reviewed card into an empty library',()=>{
   const card=makeCard(demo[0],deck.id);
   const days=['2026-12-09'];
   const reviewed={...card,...review(card,2,Date.UTC(2026,11,9)),bestSpeechScore:0.75,speechAttempts:2};
-  const source={version:3,decks:[deck],cards:[reviewed],days,theme:'dark'};
+  const reviews=[{id:'review-1',cardId:card.id,at:Date.UTC(2026,11,9),grade:2}];
+  const source={version:3,decks:[deck],cards:[reviewed],days,reviews,theme:'dark'};
   const json=JSON.stringify(source);
   const empty=migrate({version:3,decks:[],cards:[]});
   const restored=migrate(JSON.parse(json));
   assert.deepEqual(restored,source);
   assert.deepEqual(merge(empty,restored).cards,[reviewed]);
+  const unreviewed=migrate({...source,cards:[card],reviews:[]});
+  const merged=merge(unreviewed,restored);
+  assert.equal(merged.cards[0].dueAt,reviewed.dueAt);
+  assert.deepEqual(merge(merged,restored).reviews,reviews);
   assert.equal(JSON.stringify(source),json);
 });

@@ -4,6 +4,8 @@
 
 [Опубликованный сайт](https://nihongo-notebook-8d42.etherealhorse2.chatgpt.site/) · [История изменений](CHANGELOG.md) · [Правила работы](CONTRIBUTING.md) · [Лицензия](LICENSE)
 
+На телефоне ссылки Minna и «Инструменты» находятся в шапке. Список инструментов раскрывается вниз.
+
 ## Запуск
 
 Стек — HTML, CSS и JavaScript ES modules, Node.js для сборки, TypeScript для проверки модели карточек, Web Speech API для озвучки и распознавания. Сборка проверена на Node.js 24.22.3. Версия указана в `.nvmrc`.

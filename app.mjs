@@ -270,7 +270,9 @@ function sessionPage() {
   const navigation=previous||next||shuffle?'<div class="row section card-navigation">'+previous+next+shuffle+'</div>':'';
   return '<div class="study'+(dictionary?' dictionary-study':'')+'">'+exit+'<progress max="'+session.total+'" value="'+done+'" aria-label="Прогресс подхода"></progress><p class="muted" aria-live="polite">'+(done+1)+' / '+session.total+'</p>'
     +'<div class="panel study-card">'+(dictionary?'<p class="dictionary-study-title muted">'+esc(deck().title)+'</p>':'')
-    +directionControl(reverse)+'<div class="front" aria-live="polite">'
+    +directionControl(reverse)
+    +(deckId.startsWith('ready:')?'<div class="row study-furigana"><label class="check"><input type="checkbox" data-study-furigana '+(session.furigana?'checked':'')+'> Показать фуригану</label></div>':'')
+    +'<div class="front" aria-live="polite">'
     +(reverse?'<div class="word word-phrase" lang="ru">'+esc(c.explanationTranslation)+'</div>':studyJapanese(c))
     +'</div>'
     +(session.revealed?(reverse?'<div class="front study-revealed" aria-live="polite">'+studyJapanese(c)+'</div>':answer(c)):'')
@@ -278,7 +280,9 @@ function sessionPage() {
     +(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation({showHighlight:!deckId.startsWith('ready:')})+(dictionary?'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>':'')+'</div>';
 }
 function studyJapanese(c){
-  return '<div class="word '+(Array.from(clean(c.word)).length>10?'word-phrase':'')+'">'+cardRuby(c)+'</div>'
+  const ready=c.deckId.startsWith('ready:');
+  const display=ready?ruby(c.word,'word',{ruby:session.furigana?'always':'hide'}):cardRuby(c);
+  return '<div class="word '+(Array.from(clean(c.word)).length>10?'word-phrase':'')+'"'+(ready?' data-ready-ruby':'')+'>'+display+'</div>'
     +'<p><span lang="ja">'+esc(c.reading)+'</span>'+(c.readingRu?' · '+esc(c.readingRu):'')+'</p>'
     +'<div class="row study-audio">'+speakButton('word',c,'Прослушать')+'</div>';
 }
@@ -839,6 +843,15 @@ app.addEventListener('input',event=>{
   if(event.target.id==='card-search'){query=event.target.value;results();}
 });
 app.addEventListener('change',event=>{
+  if(event.target.matches('[data-study-furigana]')&&page==='study'){
+    session.furigana=event.target.checked;
+    for(const word of app.querySelectorAll('[data-ready-ruby] > span')){
+      word.classList.toggle('ruby-hide',!session.furigana);
+      word.classList.toggle('ruby-always',session.furigana);
+    }
+    if(history.state?.notebook)history.replaceState(historyEntry(),'');
+    return;
+  }
   const {name,value}=event.target;
   if(name==='Сортировка'){sort=value;results();}
   if(name==='Статус'){filter=value;results();}

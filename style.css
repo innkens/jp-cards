@@ -206,3 +206,4 @@ body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100
 .study-audio, .study-reveal { justify-content: center; }
 .study-reveal { margin-top: .7rem; }
 .study .study-revealed { margin-top: .5rem; }
+.study-furigana { justify-content: center; margin-bottom: .6rem; }

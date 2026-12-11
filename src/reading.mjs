@@ -43,12 +43,12 @@ export function setupReading(app,{base,notify,open}){
     const results=app.querySelector('[data-reading-results]');
     if(!results)return;
     const groups=groupLessons(lessons,filter);
-    results.innerHTML=groups.map(([key,items])=>'<section class="section"><h2>'+escape(filter.group==='topic'?topics[key]:key)+'</h2><div class="grid">'+items.map(lesson=>{
+    results.innerHTML=groups.map(([key,items])=>'<section class="section"><h2>'+escape(filter.group==='topic'?topics[key]:key)+'</h2><div class="reading-grid">'+items.map(lesson=>{
       const text=lesson.body.join(' ');
       const clip=Array.from(text).slice(0,78).join('');
       return '<article class="panel reading-card"><div class="row"><span class="badge">'+lesson.level+'</span><small>'+topics[lesson.topic]+'</small></div>'+
-        '<h3 lang="ja">'+escape(lesson.title)+'</h3><p lang="ja">'+escape(clip)+(clip.length<text.length?'…':'')+'</p>'+
-        '<p class="muted">'+lessonMetadata(lesson)+'</p>'+link(lesson.id,'Читать','reading-link')+'</article>';
+        '<small class="reading-volume">'+lessonMetadata(lesson,false)+'</small><h3 lang="ja">'+escape(lesson.title)+'</h3><p class="reading-excerpt muted" lang="ja">'+escape(clip)+(clip.length<text.length?'…':'')+'</p>'+
+        '<div class="reading-card-footer"><small>'+lesson.questions.length+' вопр.</small>'+link(lesson.id,'Читать <span aria-hidden="true">→</span>','reading-link')+'</div></article>';
     }).join('')+'</div></section>').join('')||'<p class="panel">По этому фильтру текстов нет.</p>';
   }
   function tabs(ownMode){

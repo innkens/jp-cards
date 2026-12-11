@@ -221,8 +221,9 @@ function cardResults() {
   const visible=new Set(available().map(c=>c.id));
   const cards=orderedDeckCards().filter(c=>visible.has(c.id)&&rules[filter](c)&&[clean(c.word),c.reading,c.readingRu,c.explanationTranslation].some(x=>x.normalize('NFKC').toLowerCase().includes(needle)));
   if (!cards.length) return '<div class="panel empty"><h2>'+(deckCards().length?'Нет карточек по фильтру':'В колоде пока нет карточек')+'</h2></div>';
-  if(!manageCards)return '<ul class="deck-words">'+cards.map(c=>
-    '<li>'+tag('<span class="deck-word jp">'+ruby(c.word,'word',{ruby:'always'})+'</span><span aria-hidden="true">›</span>',
+  const phrases=topics.some(topic=>'ready:'+topic.id===deckId);
+  if(!manageCards)return '<ul class="deck-words'+(phrases?' deck-phrases':'')+'">'+cards.map(c=>
+    '<li>'+tag('<span class="deck-word jp">'+ruby(c.word,'word',{ruby:'always'})+'</span><span class="deck-open-label" aria-hidden="true">'+(phrases?'Открыть →':'›')+'</span>',
       c.draft?'edit':'open-card',c.id,'deck-word-button','aria-label="'+esc((c.draft?'Заполнить карточку: ':'Открыть карточку: ')+clean(c.word))+'"')+'</li>').join('')+'</ul>';
   return '<div class="cards">'+cards.map(c=>'<details class="card" data-card="'+esc(c.id)+'" '+(openCards.has(c.id)?'open':'')+'><summary><span class="row"><strong class="jp">'+cardRuby(c)+'</strong><span class="muted">'+esc(c.reading)+'</span>'+levelBadge(c.level)+statusBadge(c)+speakButton('word',c,'Прослушать слово')+'</span></summary>'
     +(c.draft?'<p class="muted">Добавьте чтение, объяснение и пример, чтобы учить эту карточку.</p>':answer(c))+'<div class="row">'+tag(c.draft?'Заполнить карточку':'Редактировать','edit',c.id)

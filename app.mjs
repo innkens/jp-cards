@@ -133,8 +133,7 @@ function home() {
     +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+'</div>'
     +'<div class="row toolbar"><input type="search" id="deck-search" value="'+esc(deckQuery)+'" placeholder="Поиск по названию" aria-label="Поиск по названию колоды">'
     +select('Сортировка',[['new','Сначала новые'],['title','По названию'],['due','По количеству к повторению']],sort)+'</div><div id="results">'+homeResults()+'</div>'
-    +'<section class="section" id="ready-decks"><h2>Готовые колоды</h2><h3>Частотные слова</h3>'+readyGrid(wordLists)
-    +'<h3 class="section">Фразы по темам</h3>'+readyGrid(topics)
+    +'<section class="section" id="ready-decks"><h2>Готовые колоды <span class="muted">· '+topics.length+'</span></h2>'+readyGrid(topics)
     +'<p class="muted"><a href="https://ru.wiktionary.org/">Викисловарь</a> · <a href="https://github.com/hermitdave/FrequencyWords">FrequencyWords</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p></section>';
 }
 function readyGrid(entries){

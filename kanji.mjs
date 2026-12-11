@@ -114,7 +114,7 @@ export function setupKanji(app,{base,open,speak}){
           app.innerHTML=cardMarkup(sign,card);
           app.querySelector('[data-kanji-speak]').addEventListener('click',()=>{
             const reading=standaloneReading(card);
-            speak(sign,reading?'{'+sign+'|'+reading+'}':null);
+            speak(sign,reading?'{'+sign+'|'+reading+'}':null,meanings[sign]??'');
           },{signal});
           const writing=app.querySelector('.kanji-writing');
           if(writing)stopWriting=setupKanjiWriting(writing);

@@ -5,6 +5,7 @@ import * as stt from './stt.mjs';
 import {mountJapaneseKeyboard} from '../keyboard.mjs';
 import {pronunciationGuide} from './pronunciation-guide.mjs';
 import {listeningNotes} from './listening-notes.mjs';
+import {meanings as kanjiMeanings} from '../kanji-meanings.mjs';
 import {hasKanji,readings} from './furigana.mjs';
 
 const ttsKey='jp-speech.tts.v1',sttKey='jp-speech.stt.v1';
@@ -150,9 +151,19 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     clearTimeout(translationTimer);
     translating?.abort();translating=null;translationMessage='';
   }
+  function usableTranslation(lines,parts){
+    return Array.isArray(lines)&&lines.length===parts.length&&lines.every((line,index)=>
+      typeof line==='string'&&/\p{Script=Cyrillic}/u.test(line)&&line.normalize('NFKC').trim()!==parts[index].text.normalize('NFKC').trim());
+  }
   function scheduleTranslation(delay=0){
     clearTimeout(translationTimer);
-    if(view!=='tts'||!voiceState.showTranslation||!voiceState.text.trim()||voiceState.translationText||voiceState.manualText.trim())return;
+    if(view!=='tts'||!voiceState.showTranslation||!voiceState.text.trim()||voiceState.manualText.trim())return;
+    if(usableTranslation(voiceState.translationText.split(/\r?\n/u),tts.sentences(voiceState.text)))return;
+    if(voiceState.translationText){setTranslation('');paintPreview();}
+    const sign=voiceState.text.trim();
+    if(Array.from(sign).length===1&&Object.hasOwn(kanjiMeanings,sign)){
+      setTranslation(kanjiMeanings[sign]);translationMessage='Значение из справочника.';paintTranslationStatus();paintPreview();return;
+    }
     if(Array.from(voiceState.text).length>5000){
       translationMessage='Автоматический перевод доступен для текста до 5000 символов.';
       paintTranslationStatus();return;
@@ -186,6 +197,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
           translator=instance;
           const output=[];
           for(const part of parts)output.push(await translator.translate(part.text,{signal}));
+          if(!usableTranslation(output,parts))throw Error('No Russian translation');
           return output;
         });
       }catch{
@@ -198,7 +210,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
         });
       }
       job.signal.throwIfAborted();
-      if(!Array.isArray(lines)||lines.length!==parts.length||lines.some(line=>typeof line!=='string'||!line.trim()))throw Error();
+      if(!usableTranslation(lines,parts))throw Error('No Russian translation');
       const translated=lines.map(line=>line.replace(/\s+/gu,' ').trim()).join('\n');
       translationMessage='Перевод готов.';
       if(transcript){
@@ -280,7 +292,8 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     if(!preview)return;
     const marked=markedItems();
     preview.toggleAttribute('data-furigana',marked.some(tokens=>tokens.some(token=>token.reading)));
-    const translations=(voiceState.manualText.trim()?voiceState.manualText:voiceState.translationText).split(/\r?\n/u);
+    const automatic=voiceState.translationText.split(/\r?\n/u);
+    const translations=voiceState.manualText.trim()?voiceState.manualText.split(/\r?\n/u):usableTranslation(automatic,itemList)?automatic:[];
     preview.innerHTML=itemList.map((item,i)=>{
       const current=i===step&&playing!=='idle', mark=current&&tts.speechSettings.highlight, source=marked[i];
       let text;
@@ -325,7 +338,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     if(message){
       const kanaOnly=voiceState.ruby&&/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(voiceState.text)&&!hasKanji(voiceState.text);
       message.textContent=kanaOnly?'Текст написан каной (хираганой или катаканой). Фуригана показывает чтение кандзи.':annotationMessage;
-      if(annotationMessage&&!annotateJob&&voiceState.ruby)message.insertAdjacentHTML('beforeend',' '+button('Повторить','ruby-retry'));
+      if(annotationMessage==='Не удалось загрузить словарь фуриганы.'&&!annotateJob&&voiceState.ruby)message.insertAdjacentHTML('beforeend',' '+button('Повторить','ruby-retry'));
     }
   }
   function setText(text,known,translation='',editing=false){
@@ -386,9 +399,9 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     },onFinish:()=>{playing='idle';step=-1;boundary=null;if(view==='tts')updateTts();}});
     if(playing!=='idle'){addHistory(voiceState.history,text,20);paintHistory();}
   }
-  function transcribe(text,known=null,play=false){
+  function transcribe(text,known=null,play=false,translation=''){
     go('tts');
-    setText(text,known);renderTts();
+    setText(text,known,translation);renderTts();
     if(play)startTts();
   }
   function paintHistory(){

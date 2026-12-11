@@ -225,7 +225,7 @@ function sessionPage() {
       +answer(c)+'<div class="row">'+tag('Следующая карточка','next-card','','primary')+'</div>'
       :tag('Показать ответ','reveal','','primary')
         +'<form id="study-answer" class="row section"><label>Введите ответ <input name="answer" required></label><button type="submit">Проверить</button></form>')
-    +'</div>'+pronunciation()+'<p class="muted section">Пробел или Enter — ответ · 1–4 — оценка · S — прослушать</p></div>';
+    +'</div>'+pronunciation()+'<p class="muted section">Пробел или Enter — ответ · Enter — следующая карточка · S — прослушать</p></div>';
 }
 function listeningPage() {
   const queue=listenable(), c=queue[listen.index];

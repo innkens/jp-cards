@@ -339,7 +339,8 @@ export function setupReading(app,{base,notify,open}){
     const form=event.target,data=new FormData(form),questions=setup.lesson.questions;
     const results=gradeAnswers(questions,questions.map((_,i)=>data.has('q'+i)?Number(data.get('q'+i)):-1));
     form.querySelector('[data-reading-grade]').innerHTML='<h3>Результат: '+results.filter(item=>item.correct).length+' из '+questions.length+'</h3><ol>'+
-      results.map(result=>'<li><strong>'+escape(result.prompt)+'</strong><p>Ваш ответ: '+escape(result.answers[result.chosen]??'без ответа')+
+      results.map(result=>'<li><strong lang="ja" data-reading-ruby>'+escape(result.prompt)+'</strong><p>Ваш ответ: '+
+      (result.chosen>=0?'<span lang="ja" data-reading-ruby>'+escape(result.answers[result.chosen])+'</span>':'без ответа')+
       '<br>Правильный ответ: <strong lang="ja" data-reading-ruby>'+escape(result.answers[result.answer])+'</strong><br>В тексте: <span lang="ja" data-reading-ruby>'+escape(result.evidence)+'</span></p></li>').join('')+'</ol>';
     updateRuby();
   });

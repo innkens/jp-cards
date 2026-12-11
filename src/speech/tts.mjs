@@ -1,6 +1,7 @@
 import {clean} from '../core.mjs';
 import {claimPlayback,resetAudio,sharedAudio,stopPlayback} from './playback.mjs';
 import {cloudSpeechAvailable,getJapaneseClip} from './chirp.mjs';
+import {preparedJapaneseClip} from './voicevox.mjs';
 
 export function readLocal(key, fallback) {
   try { return JSON.parse(globalThis.localStorage.getItem(key)) ?? fallback; }
@@ -26,6 +27,14 @@ export function configure(values) {
 export function initializeSpeech(legacy) {
   const stored=readLocal(settingsKey,null);
   configure(stored??legacy);
+  const footer=globalThis.document?.querySelector('#version-footer');
+  if(footer&&!footer.querySelector('[data-voicevox-credit]')){
+    const credit=document.createElement('a');
+    credit.dataset.voicevoxCredit='';
+    credit.href='https://www.zunko.jp/con_ongen_kiyaku.html';
+    credit.textContent='VOICEVOX:四国めたん';
+    footer.append(credit);
+  }
 }
 export function saveSpeech(values) {
   configure(values);
@@ -85,7 +94,7 @@ function clear(job) {
     job.button?.removeAttribute('aria-busy');
   }
   if(job.utterance){
-    for(const name of ['onend','onerror','onboundary','onpause','onresume'])job.utterance[name]=null;
+    for(const name of ['onstart','onend','onerror','onboundary','onpause','onresume'])job.utterance[name]=null;
   }
   job.utterance=null;
 }
@@ -153,6 +162,8 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     utterance.rate=rate;
     utterance.pitch=speechSettings.pitch;utterance.volume=speechSettings.volume;
     job.utterance=utterance;
+    let started=false;
+    utterance.onstart=()=>{started=true;};
     utterance.onboundary=event=>{
       if(valid()&&job.utterance===utterance&&event.name!=='sentence')onBoundary?.(job.offset+event.charIndex,event.charLength||0);
     };
@@ -166,10 +177,21 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       finish(job,false);
     };
     utterance.onpause=()=>clearTimeout(job.pauseTimer);
-    job.watchdog=setInterval(()=>{if(valid()&&job.state==='playing'&&synth.speaking&&!synth.paused){synth.pause();synth.resume();}},10000);
+    job.watchdog=setInterval(()=>{
+      if(!valid()||job.state!=='playing'||synth.paused)return;
+      if(!started&&!synth.speaking){
+        cancelSpeech(job);
+        showError(lang==='ja-JP'&&!voices('ja').length?noJapanese:'Голос не начал воспроизведение. Проверьте выбранный голос.');
+        return;
+      }
+      if(synth.speaking){synth.pause();synth.resume();}
+    },10000);
     try{synth.speak(utterance);}catch{finish(job,false);showError('Не удалось запустить озвучку.');}
     };
-    if(lang!=='ja-JP'||!cloudSpeechAvailable()){speakWithBrowser();return;}
+    const reading=item.chunks?.length===1?item.reading:undefined;
+    const prepared=lang==='ja-JP'&&typeof document!=='undefined'
+      ?preparedJapaneseClip(text,reading,speechSettings.pitch):null;
+    if(lang!=='ja-JP'||(!prepared&&!cloudSpeechAvailable())){speakWithBrowser();return;}
     const cloud={abort:new AbortController()};
     job.cloud=cloud;
     job.button?.setAttribute('aria-busy','true');
@@ -185,15 +207,16 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
         if(error.name!=='AbortError'||job.state!=='paused')fallback();
       });
     };
-    void getJapaneseClip(text,item.chunks?.length===1?item.reading:undefined,rate,speechSettings.pitch,cloud.abort.signal)
-      .then(blob=>{
+    const clip=prepared?Promise.resolve(null):getJapaneseClip(text,reading,rate,speechSettings.pitch,cloud.abort.signal);
+    void clip.then(blob=>{
         if(!ownsClip())return;
-        if(!blob){cloud.failed=true;cloud.resume();return;}
+        if(!prepared&&!blob){cloud.failed=true;cloud.resume();return;}
         const audio=sharedAudio();
-        cloud.audio=audio;cloud.url=URL.createObjectURL(blob);
+        cloud.audio=audio;
+        if(blob)cloud.url=URL.createObjectURL(blob);
         audio.controls=false;audio.preload='auto';
-        audio.src=cloud.url;
-        audio.playbackRate=rate/Math.max(.25,rate);
+        audio.src=prepared??cloud.url;
+        audio.playbackRate=prepared?rate:rate/Math.max(.25,rate);
         audio.volume=speechSettings.volume;
         const events={signal:cloud.abort.signal};
         audio.addEventListener('playing',()=>{if(ownsClip()&&!audio.paused)job.button?.removeAttribute('aria-busy');},events);

@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {readFile} from 'node:fs/promises';
 import {kanjiQuery,unicodeKanji} from './dist/kanji.mjs';
 import {recognizeTegaki} from './server/tegaki.mjs';
-import {fallbackCard} from './dist/card-fallback.mjs';
+import {fallbackCard,knownCard} from './dist/card-fallback.mjs';
 import {japaneseSpeechPayload,synthesizeJapanese} from './server/japanese-speech.mjs';
 import {learning} from './server/learning.mjs';
 import {finishRomaji,physicalSymbols,stepRomaji} from './dist/romaji.mjs';
@@ -381,6 +381,20 @@ test('card creation saves ready entries and editable drafts without a language m
     assert.equal(rows[1].reading,'かめら');
     assert.equal(rows[1].level,'N4');
     assert.equal(rows[1].draft,true);
+  }finally{globalThis.LanguageModel=model;}
+});
+test('automatic creation uses a ready card before checking a language model',async()=>{
+  const model=globalThis.LanguageModel;
+  let availabilityChecks=0;
+  globalThis.LanguageModel={availability:async()=>{availabilityChecks++;return 'unavailable';}};
+  try{
+    await generateCards(['学校'],'N4',new AbortController().signal,(row,word,error)=>{
+      assert.equal(error,null);
+      assert.equal(row.word,'{学校|がっこう}');
+      assert.equal(row.level,'N4');
+      assert.ok(row.exampleTranslation);
+    },fallbackCard,knownCard);
+    assert.equal(availabilityChecks,0);
   }finally{globalThis.LanguageModel=model;}
 });
 test('kanji catalog groups real strokes and accepts only one known Japanese sign',async()=>{

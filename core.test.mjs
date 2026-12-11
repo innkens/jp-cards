@@ -28,3 +28,17 @@ test('migration, merge and scheduling retain card identity and progress',()=>{
   assert.match(csv(legacy.cards,true),/^\uFEFFword;reading/);
   assert.match(csv(legacy.cards,true),/食\(た\)べる/);
 });
+
+test('a full JSON backup restores a reviewed card into an empty library',()=>{
+  const deck=makeDeck('Тест переноса','N5');
+  const card=makeCard(demo[0],deck.id);
+  const days=['2026-12-09'];
+  const reviewed={...card,...review(card,2,Date.UTC(2026,11,9)),bestSpeechScore:0.75,speechAttempts:2};
+  const source={version:3,decks:[deck],cards:[reviewed],days,theme:'dark'};
+  const json=JSON.stringify(source);
+  const empty=migrate({version:3,decks:[],cards:[]});
+  const restored=migrate(JSON.parse(json));
+  assert.deepEqual(restored,source);
+  assert.deepEqual(merge(empty,restored).cards,[reviewed]);
+  assert.equal(JSON.stringify(source),json);
+});

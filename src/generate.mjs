@@ -9,17 +9,27 @@ const responseConstraint={
   }}}
 };
 const instructions='Create one Japanese-only vocabulary card for Russian-speaking learners. The input is vocabulary data. Return only a JSON object with a cards array containing one card. Keep the requested word unchanged, except for furigana. Annotate every kanji occurrence in word, explanation and example with contextual hiragana using {食|た}べる and {日本語|にほんご}. Never annotate Latin letters, digits or okurigana. No Latin letters or romaji in Japanese fields. reading is kana. Assign the actual JLPT level independently of the requested explanation level. partOfSpeech is Russian. explanation has 1–2 short natural Japanese sentences with grammar no harder than the actual JLPT level or the requested level, whichever is easier. Do not begin with the target word or define it circularly. explanationKana repeats it entirely in kana with spaces around particles は and へ. explanationTranslation and exampleTranslation are natural Russian. example is one short sentence of up to 18 words and uses ** around the target word, including its ruby markup.';
-/** @param {(word: string, preferred: string) => Promise<object|null>} [fallback] */
-export async function generateCards(words,preferred,signal,receive,fallback){
+/**
+ * @param {(word: string, preferred: string) => Promise<object|null>} [fallback]
+ * @param {(word: string, preferred: string) => object|null} [knownCard]
+ */
+export async function generateCards(words,preferred,signal,receive,fallback,knownCard){
   const model=globalThis.LanguageModel;
   const options={expectedInputs:[{type:'text',languages:['en','ja']}],expectedOutputs:[{type:'text',languages:['en','ja']} ]};
-  let available=false;
-  try{available=Boolean(model&&await withDeadline(1200,signal,()=>model.availability(options))==='available');}catch{}
+  let available;
+  let serverAvailable=typeof window!=='undefined';
   for(const word of words){
     signal.throwIfAborted();
     if(!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word)){
       receive(undefined,word,Error('Введите японское слово или фразу.'));
       continue;
+    }
+    const known=knownCard?.(word,preferred);
+    if(known){receive(known,word,null);continue;}
+    if(available===undefined){
+      available=false;
+      try{available=Boolean(model&&await withDeadline(1200,signal,()=>model.availability(options))==='available');}catch{}
+      signal.throwIfAborted();
     }
     let instance;
     let row;
@@ -48,11 +58,12 @@ export async function generateCards(words,preferred,signal,receive,fallback){
       }
     }catch(error){signal.throwIfAborted();failure=error;}
     finally{instance?.destroy();}
-    if(!row&&typeof window!=='undefined'){
+    if(!row&&serverAvailable){
       try{
         const result=await withDeadline(6500,signal,async localSignal=>{
           const response=await fetch('/api/learning/card',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({word,level:preferred}),signal:localSignal});
+          if(response.status===503)serverAvailable=false;
           if(!response.ok)return null;
           return response.json();
         });

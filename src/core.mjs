@@ -118,7 +118,7 @@ export function migrate(value) {
     const date=progress.dueAt==null?null:(typeof progress.dueAt==='number'?progress.dueAt:Date.parse(progress.dueAt));
     const number=(key,fallback)=>typeof progress[key]==='number' && Number.isFinite(progress[key]) && progress[key]>=0 ? progress[key]:fallback;
     return {...row,id:card.id,deckId:card.deckId,createdAt:card.createdAt??Date.now(),...(card.draft===true?{draft:true}:{}),
-      ...(typeof card.dictionary==='string'&&card.dictionary?{dictionary:card.dictionary}:{}),
+      ...(typeof card.dictionary==='string'&&card.dictionary?{dictionary:card.dictionary}:{}),...(card.simple===true?{simple:true}:{}),
       ...(Number.isFinite(card.bestSpeechScore)?{bestSpeechScore:Math.max(0,Math.min(1,card.bestSpeechScore))}:{}),
       ...(Number.isFinite(card.speechAttempts)?{speechAttempts:Math.max(0,Math.floor(card.speechAttempts))}:{}),
       level:levels.includes(row.level)?row.level:(decks.find(d=>d.id===card.deckId).level==='mixed'?'N5':decks.find(d=>d.id===card.deckId).level),

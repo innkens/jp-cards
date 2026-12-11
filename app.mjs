@@ -273,8 +273,8 @@ function sessionPage() {
     +directionControl(reverse)+'<div class="front" aria-live="polite">'
     +(reverse?'<div class="word word-phrase" lang="ru">'+esc(c.explanationTranslation)+'</div>':studyJapanese(c))
     +'</div>'
-    +(session.revealed?(reverse?'<div class="front study-revealed" aria-live="polite">'+studyJapanese(c)+'</div>':answer(c)):
-      '<div class="row study-reveal">'+tag('Показать ответ','reveal','','primary')+'</div>')
+    +(session.revealed?(reverse?'<div class="front study-revealed" aria-live="polite">'+studyJapanese(c)+'</div>':answer(c)):'')
+    +'<div class="row study-reveal">'+tag(session.revealed?'Скрыть ответ':'Показать ответ','reveal','','primary','aria-expanded="'+session.revealed+'"')+'</div>'
     +(session.preview||session.revealed?navigation:'')+'</div>'+pronunciation()+(dictionary?'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>':'')+'</div>';
 }
 function studyJapanese(c){
@@ -805,7 +805,7 @@ const actions={
     },onFinish:clearHighlight});
   },
   exit:()=>leaveStudy('deck'),
-  reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=next-card]')?.focus();},
+  reveal:()=>{session.revealed=!session.revealed;render();app.querySelector('[data-action=reveal]')?.focus();},
   'next-card':()=>{if(session.preview)moveCard(1);else grade(2);},play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
 };
 

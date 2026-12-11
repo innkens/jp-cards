@@ -168,3 +168,6 @@ small { font-size: var(--type-small); }
   .study-answer { align-items: stretch; flex-direction: column; }
 }
 
+body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+#app { flex: 1 0 auto; width: 100%; margin-block: 0; }
+#version-footer { width: 100%; margin-block: 0; }

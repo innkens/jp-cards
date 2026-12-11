@@ -182,7 +182,7 @@ function homeResults() {
     const cards=deckCards(d.id), done=count(cards,learned);
     return '<article class="deck"><div class="row">'+levelBadge(d.level)+'</div><h2>'+esc(d.title)+'</h2>'
       +'<p class="muted">'+cards.length+' карточек · '+count(cards,c=>due(c))+' к повторению</p><div><progress max="'+Math.max(cards.length,1)+'" value="'+done+'" aria-label="Выучено"></progress><small>Выучено '+done+' / '+cards.length+'</small></div>'
-      +'<div class="row">'+tag('Открыть','deck',d.id,'primary')+tag('Добавить карточку','manual',d.id)+tag('Скачать CSV','csv',d.id)+tag('Удалить колоду','remove',d.id,'danger')+'</div><div class="row deck-secondary">'+tag('Настройки колоды','settings',d.id,'bare')+tag('Настройки воспроизведения','playback-settings',d.id,'bare')+tag('Управление карточками','manage-cards',d.id,'bare')+'</div></article>';
+      +'<div class="row">'+tag('Открыть','deck',d.id,'primary')+tag('Добавить карточку','manual',d.id)+tag('Скачать CSV','csv',d.id)+tag('Удалить колоду','remove',d.id,'danger')+'</div></article>';
   }).join('')+'</div>';
 }
 const shuffledDecks=new Map();

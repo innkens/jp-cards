@@ -1,3 +1,4 @@
+import {standaloneReading} from './speech/furigana.mjs';
 import {meanings} from './kanji-meanings.mjs';
 import {setupKanjiWriting} from './kanji-writing.mjs';
 
@@ -27,7 +28,7 @@ function writingMarkup(sign,strokes){
     +'<p class="kanji-status muted" role="status"></p></section>';
 }
 
-export function setupKanji(app,{base,open}){
+export function setupKanji(app,{base,open,speak}){
   let catalog,active=null,stopWriting=null;
   const dataRoot=new URL('./kanji-data/',import.meta.url);
   const cache=new Map();
@@ -73,6 +74,7 @@ export function setupKanji(app,{base,open}){
       +'<dt>Значение</dt><dd data-kanji-meaning>'+escape(meaningsRu||'Русское значение пока не добавлено.')+'</dd></dl>'
       +(!meaningsRu&&card.en.length?'<p lang="en" class="muted">'+escape(card.en.join('; '))+'</p>':'')
       +(sign==='日'?'<p><a href="https://kanji.reader.bz/shodo/%E6%97%A5">Каллиграфия 日</a></p>':'')
+      +'<button type="button" data-kanji-speak>Озвучить</button>'
       +'</section>'+(card.strokes?.length?writingMarkup(sign,card.strokes):'<section class="panel"><h2>Порядок черт</h2><p>Схема написания пока недоступна</p></section>')+'</div>'
       +'<section class="panel section"><h2>Другие кандзи с таким числом черт</h2><div class="kanji-glyphs">'+related.map(item=>link(item)).join('')
       +'</div><a href="'+groupHref(card.count)+'" data-kanji-count-back="'+card.count+'">Все кандзи · '+card.count+' черт</a></section>'+sources;
@@ -110,6 +112,10 @@ export function setupKanji(app,{base,open}){
           signal.throwIfAborted();
           const card=bucket[sign];
           app.innerHTML=cardMarkup(sign,card);
+          app.querySelector('[data-kanji-speak]').addEventListener('click',()=>{
+            const reading=standaloneReading(card);
+            speak(sign,reading?'{'+sign+'|'+reading+'}':null);
+          },{signal});
           const writing=app.querySelector('.kanji-writing');
           if(writing)stopWriting=setupKanjiWriting(writing);
           if(!meanings[sign])void setupTranslation(card,signal);

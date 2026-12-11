@@ -639,7 +639,8 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     }
     if(event.target.id!=='show-ruby')return;
     voiceState.ruby=event.target.checked;saveSoon();
-    if(voiceState.ruby)requestRuby();else{annotateJob?.abort();annotateJob=null;annotationMessage='';updateTts();}
+    if(voiceState.ruby){updateTts();void requestRuby();}
+    else{annotateJob?.abort();annotateJob=null;annotationMessage='';updateTts();}
     updateTts();
   });
   document.addEventListener('keydown',event=>{

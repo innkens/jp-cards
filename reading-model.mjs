@@ -42,9 +42,9 @@ export function parseLessons(text){
     return {id,level,topic,title,body,questions,source:'Оригинальный учебный материал сайта «Охаёшечки»'};
   });
 }
-export function lessonMetadata(lesson){
+export function lessonMetadata(lesson,includeQuestions=true){
   const length=lengthOf(lesson.body.join(''));
-  return length+' зн. · ~'+Math.max(1,Math.round(length/220))+' мин · '+lesson.questions.length+' вопр.';
+  return length+' зн. · ~'+Math.max(1,Math.round(length/220))+' мин'+(includeQuestions?' · '+lesson.questions.length+' вопр.':'');
 }
 export function gradeAnswers(questions,answers){
   return questions.map((question,index)=>({...question,chosen:answers[index],correct:question.answer===answers[index]}));

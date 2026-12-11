@@ -122,15 +122,15 @@ function chips() {
 }
 function home() {
   return '<div class="home-brand"><p lang="ja">おはよう</p><h1>Охаёшечки</h1><p class="muted">Тетрадь японского языка</p></div>'
+    +'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>'
     +'<h2>Мои колоды</h2>'
     +'<details><summary>Как пользоваться карточками</summary><ol>'
     +'<li>Нажмите «Новая колода», задайте название и откройте колоду.</li>'
     +'<li>Нажмите «Добавить карточку», введите японское слово и перевод, затем сохраните.</li>'
-    +'<li>В режиме «Учить» вспомните значение, покажите ответ и оцените, насколько легко вспомнили слово. В режиме «Слушать» можно прослушать карточки подряд.</li>'
+    +'<li>В режиме «Учить» вспомните значение, покажите ответ и перейдите к следующей карточке. В режиме «Слушать» можно прослушать карточки подряд.</li>'
     +'</ol></details>'
     +(loadError?'<p class="error">'+esc(loadError)+'</p>':'')
     +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+'</div>'
-    +'<div class="row toolbar">'+tag('Восстановить из JSON','import')+'</div>'
     +'<div class="row toolbar"><input type="search" id="deck-search" value="'+esc(deckQuery)+'" placeholder="Поиск по названию" aria-label="Поиск по названию колоды">'
     +select('Сортировка',[['new','Сначала новые'],['title','По названию'],['due','По количеству к повторению']],sort)+'</div><div id="results">'+homeResults()+'</div>'
     +'<section class="section" id="ready-decks"><h2>Готовые колоды</h2><h3>Частотные слова</h3>'+readyGrid(wordLists)
@@ -146,7 +146,8 @@ async function openReady(id){
   const entry=[...wordLists,...topics].find(item=>item.id===id);
   if(!entry)return;
   const deckId='ready:'+id;
-  if(library.decks.some(deck=>deck.id===deckId)){go('deck',deckId);return;}
+  const expected=entry.count??entry.rows.length;
+  if(library.decks.some(deck=>deck.id===deckId)&&deckCards(deckId).length>=expected){go('deck',deckId);return;}
   const sourcePage=page;
   try{
     readyWords??=fetch(new URL('./ready-words.json',import.meta.url),{signal:AbortSignal.timeout(8000)}).then(response=>{
@@ -159,8 +160,9 @@ async function openReady(id){
     if(!library.decks.some(deck=>deck.id===deckId)){
       const history=new Map(library.cards.filter(card=>card.deckId.startsWith('ready:')&&card.dictionary)
         .map(card=>[core.duplicateKey(card),card]));
-      library.decks.push({...makeDeck(entry.title,'mixed'),id:deckId});
+      if(!library.decks.some(deck=>deck.id===deckId))library.decks.push({...makeDeck(entry.title,'mixed'),id:deckId});
       for(const [source,word,reading,meaning] of rows){
+        if(existing.has(clean(word)))continue;
         const row={...Object.fromEntries(fields.map(key=>[key,''])),word,reading,explanationTranslation:meaning,level:'N5',simple:true,...(source?{dictionary:source}:{})};
         const created=makeCard(row,deckId);
         const prior=history.get(core.duplicateKey(created));
@@ -196,7 +198,7 @@ function cardResults() {
   const rules={'Все':()=>true,'Новые':isNew,'К повторению':c=>due(c),'Выучено':learned};
   const needle=query.trim().normalize('NFKC').toLowerCase();
   const cards=available().filter(c=>rules[filter](c)&&[clean(c.word),c.reading,c.readingRu,c.explanationTranslation].some(x=>x.normalize('NFKC').toLowerCase().includes(needle)));
-  if (!cards.length) return '<div class="panel empty"><h2>'+(deckCards().length?'Нет карточек по фильтру':'В колоде пока нет карточек')+'</h2>'+tag('Добавить слова','add',deckId,'primary')+'</div>';
+  if (!cards.length) return '<div class="panel empty"><h2>'+(deckCards().length?'Нет карточек по фильтру':'В колоде пока нет карточек')+'</h2>'+tag('Добавить карточку','manual',deckId,'primary')+'</div>';
   return '<div class="cards">'+cards.map(c=>'<details class="card" data-card="'+esc(c.id)+'" '+(openCards.has(c.id)?'open':'')+'><summary><span class="row"><strong class="jp">'+cardRuby(c)+'</strong><span class="muted">'+esc(c.reading)+'</span>'+levelBadge(c.level)+statusBadge(c)+speakButton('word',c,'Прослушать слово')+'</span></summary>'
     +(c.draft?'<p class="muted">Добавьте чтение, объяснение и пример, чтобы учить эту карточку.</p>':answer(c))+'<div class="row">'+tag(c.draft?'Заполнить карточку':'Редактировать','edit',c.id)
     +(c.draft?tag('Дополнить автоматически','complete-draft',c.id):'')
@@ -208,13 +210,13 @@ function sessionPage() {
     const done=session.log.filter(x=>x.grade!==0), strong=done.filter(x=>x.grade>=2);
     const per=levels.map(l=>[l,count(done,x=>x.level===l)]).filter(([,n])=>n).map(([l,n])=>l+' '+n).join(' · ');
     const accuracy=session.log.length?Math.round(strong.length/session.log.length*100):0;
-    return '<div class="study"><nav class="row">'+homeLink+'</nav><div class="panel"><h1>Итоги подхода</h1><p>Пройдено '+done.length+' · выучено уверенно '+strong.length+' · осталось на сегодня '+reviewable().length+'</p><p>Точность '+accuracy+'% · '+esc(per||'Нет оценок')+'</p><div class="row">'+tag('Ещё подход','start',deckId,'primary')+tag('К колодам','home')+'</div></div></div>';
+    return '<div class="study"><nav class="row">'+homeLink+'</nav><div class="panel"><h1>Итоги подхода</h1><p>Пройдено '+done.length+' · выучено уверенно '+strong.length+' · осталось на сегодня '+reviewable().length+'</p><p>Точность '+accuracy+'% · '+esc(per||'Нет пройденных карточек')+'</p><div class="row">'+tag('Ещё подход','start',deckId,'primary')+tag('К колодам','home')+'</div></div></div>';
   }
   const exit='<nav class="row between">'+homeLink+tag('Выйти','exit','','bare')+'</nav>';
   if (page==='study-setup') {
     const n=reviewable().length;
     return '<div class="study">'+exit+'<div class="panel"><h1>Учить</h1><p class="muted">'+esc(deck().title)+'</p>'+chips()
-      +(n?'<p>Карточек на сегодня · '+n+'</p>'+tag('Начать подход','start',deckId,'primary'):'<p>Для выбранных уровней сегодня нет новых карточек и повторений.</p>'+tag('Добавить слова','add',deckId,'primary'))+'</div></div>';
+      +(n?'<p>Карточек на сегодня · '+n+'</p>'+tag('Начать подход','start',deckId,'primary'):'<p>Для выбранных уровней сегодня нет новых карточек и повторений.</p>'+tag('Добавить карточку','manual',deckId,'primary'))+'</div></div>';
   }
   const c=card(session.queue[0]);
   const done=session.total-session.queue.length;
@@ -222,7 +224,7 @@ function sessionPage() {
     +'<div class="panel"><div class="front" aria-live="polite"><div class="word">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p>'
     +'<div class="row" style="justify-content:center">'+(session.revealed?levelBadge(c.level)+'<span>'+esc(c.partOfSpeech)+'</span>':'')+speakButton('word',c,'Прослушать')+'</div></div>'
     +(session.revealed?(typeof session.match==='boolean'?'<p role="status">'+(session.match?'Ответ совпал.':'Ответ отличается. Сверьте его с переводом.')+'</p>':'')
-      +answer(c)+'<div class="grades">'+['Снова','Трудно','Хорошо','Легко'].map((label,i)=>tag(label+'<small>'+(i===0?'10 мин':review(c,i).interval+' д')+'</small>','grade',i)).join('')+'</div>'
+      +answer(c)+'<div class="row">'+tag('Следующая карточка','next-card','','primary')+'</div>'
       :tag('Показать ответ','reveal','','primary')
         +'<form id="study-answer" class="row section"><label>Введите ответ <input name="answer" required></label><button type="submit">Проверить</button></form>')
     +'</div>'+pronunciation()+'<p class="muted section">Пробел или Enter — ответ · 1–4 — оценка · S — прослушать</p></div>';
@@ -230,7 +232,7 @@ function sessionPage() {
 function listeningPage() {
   const queue=listenable(), c=queue[listen.index];
   return tag('К колоде','deck',deckId,'bare')+'<div class="section"><h1>Слушать</h1><p class="muted">'+esc(deck().title)+'</p></div>'+chips()
-    +(!c?'<div class="panel empty"><p>Для выбранных уровней нет карточек.</p>'+tag('Добавить слова','add',deckId,'primary')+'</div>':
+    +(!c?'<div class="panel empty"><p>Для выбранных уровней нет карточек.</p>'+tag('Добавить карточку','manual',deckId,'primary')+'</div>':
       '<div class="panel current"><p aria-live="polite" class="muted">'+(listen.index+1)+' / '+queue.length+'</p><div class="word">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p><div class="row">'
       +tag(listen.playing?'Пауза':'Воспроизвести','play','','primary')+tag('Назад','step','-1','',listen.index===0?'disabled':'')+tag('Вперёд','step','1','',listen.index===queue.length-1?'disabled':'')
       +select('Режим',[['full','Слово, объяснение и пример'],['word','Только слова'],['translation','С переводом объяснения']],listen.mode)
@@ -690,8 +692,8 @@ const actions={
     },onFinish:clearHighlight});
   },
   exit:()=>leaveStudy('deck'),
-  reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=grade]')?.focus();},
-  grade:id=>grade(Number(id)),play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
+  reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=next-card]')?.focus();},
+  'next-card':()=>grade(session.match===false?1:2),play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
 };
 app.addEventListener('submit',event=>{
   if(event.target.id!=='study-answer'||page!=='study'||session.revealed)return;
@@ -737,7 +739,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&event.target.matches('[data-action=ruby]')){event.target.click();event.preventDefault();return;}
   if(page!=='study'||event.target.matches('input,textarea,select'))return;
   if(!session.revealed&&[' ','Enter'].includes(event.key)&&!event.target.closest('button:not([data-action=reveal])')){event.preventDefault();actions.reveal();}
-  else if(session.revealed&&/^[1-4]$/u.test(event.key)){event.preventDefault();grade(Number(event.key)-1);}
+  else if(session.revealed&&event.key==='Enter'){event.preventDefault();grade(session.match===false?1:2);}
   else if(event.code==='KeyS'){event.preventDefault();const b=app.querySelector('[data-action=speak][data-what=word]');if(b)b.click();else speak(clean(card(session.queue[0]).word),'ja-JP',deck().settings);}
 });
 window.addEventListener('popstate',()=>go(routedPage(),deckId,false));

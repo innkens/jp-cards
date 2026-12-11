@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import kuromoji from 'kuromoji';
 import {annotate,hasKanji} from '../src/speech/furigana.mjs';
 import {topics} from '../src/ready-cards.mjs';
+import {commonVerbs} from '../src/ready-verbs.mjs';
 
 const filename=process.argv[2];
 if(!filename)throw Error('Укажите путь к ja_full.txt из FrequencyWords.');
@@ -14,6 +15,8 @@ const withReadings=parts=>[
   parts.map(({base,reading})=>reading??base).join('')
 ];
 const vocabulary=[],verbs=[],seen=new Set();
+for(const [word,meaning] of commonVerbs)verbs.push([word,...withReadings(annotate(tokenizer,word)),meaning]);
+const verbKeys=new Set(commonVerbs.map(([word])=>word));
 const ranked=readFileSync(filename,'utf8').split(/\r?\n/u).map(line=>line.split(' ')[0].normalize('NFKC'));
 for(const [index,word] of [...ranked,...Object.keys(dictionary).filter(key=>dictionary[key][0]==='verb')].entries()){
   if(seen.has(word)||!Object.hasOwn(dictionary,word))continue;
@@ -23,10 +26,10 @@ for(const [index,word] of [...ranked,...Object.keys(dictionary).filter(key=>dict
   const row=[word,...withReadings(parts),glosses.join(' · ')];
   seen.add(word);
   if(index<ranked.length&&vocabulary.length<1000)vocabulary.push(row);
-  if(pos==='verb'&&verbs.length<100)verbs.push(row);
-  if(vocabulary.length===1000&&verbs.length===100)break;
+  if(pos==='verb'&&verbs.length<300&&!verbKeys.has(word))verbs.push(row);
+  if(vocabulary.length===1000&&verbs.length===300)break;
 }
-if(vocabulary.length!==1000||verbs.length!==100)throw Error('В данных недостаточно совпадений для готовых списков.');
+if(vocabulary.length!==1000||verbs.length!==300)throw Error('В данных недостаточно совпадений для готовых списков.');
 const phrases=Object.fromEntries(topics.map(({id,rows})=>[id,rows.map(line=>{
   const [word,meaning]=line.split('|');
   return [null,...withReadings(annotate(tokenizer,word)),meaning];

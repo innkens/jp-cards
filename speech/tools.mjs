@@ -112,13 +112,14 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   }
   function renderTts(){
     app.innerHTML='<h1>Текст в речь</h1><p class="muted">Введите или вставьте японский текст в поле ниже, затем нажмите «Озвучить», чтобы его прослушать.</p><div class="tools-grid tts-layout"><section class="panel tts-editor">'
-      +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
+      +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label></div>'
+      +'<div class="row speech-display-options tts-entry"><label class="check"><input type="checkbox" id="show-translation" '+(voiceState.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
+      +'<label class="check"><input type="checkbox" id="show-ruby" '+(voiceState.ruby?'checked':'')+'> Показать с фуриганой</label></div><div id="annotation-status" role="status"></div>'
+      +'<div id="speak-preview" class="speech-preview jp" lang="ja" aria-label="Предпросмотр японского текста"></div>'
+      +'<div class="tts-entry">'
       +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
       +'<details class="section"><summary>Японская клавиатура</summary><div class="jp-keyboard" data-jp-keyboard></div></details>'
-      +'<div class="row speech-display-options"><label class="check"><input type="checkbox" id="show-translation" '+(voiceState.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
-      +'<label class="check"><input type="checkbox" id="show-ruby" '+(voiceState.ruby?'checked':'')+'> Показать с фуриганой</label></div><div id="annotation-status" role="status"></div>'
       +'<div id="translation-controls" '+(voiceState.showTranslation?'':'hidden')+'><div class="muted" id="translation-status" role="status"></div><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод, по одному предложению на строку<textarea id="manual-translation" lang="ru" rows="3">'+e(voiceState.manualText)+'</textarea></label></details></div></div>'
-      +'<div id="speak-preview" class="speech-preview jp" lang="ja"></div>'
       +'<section class="tool-player tts-player" aria-label="Плеер"><div class="row">'+button('Озвучить','play','class="primary" id="tool-play"')+button('Стоп','stop','id="tool-stop"')
       +button('Предыдущее','previous-sentence')+button('Повторить','repeat-sentence')+button('Следующее','next-sentence')
       +button('На весь экран','fullscreen','id="tts-fullscreen" aria-pressed="false"')+button('Поделиться','share-text')+'<span role="status" id="play-status"></span></div>'
@@ -277,7 +278,9 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   function paintPreview(){
     const preview=app.querySelector('#speak-preview');
     if(!preview)return;
-    const marked=markedItems(), translations=(voiceState.manualText.trim()?voiceState.manualText:voiceState.translationText).split(/\r?\n/u);
+    const marked=markedItems();
+    preview.toggleAttribute('data-furigana',marked.some(tokens=>tokens.some(token=>token.reading)));
+    const translations=(voiceState.manualText.trim()?voiceState.manualText:voiceState.translationText).split(/\r?\n/u);
     preview.innerHTML=itemList.map((item,i)=>{
       const current=i===step&&playing!=='idle', mark=current&&tts.speechSettings.highlight, source=marked[i];
       let text;
@@ -359,7 +362,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     try{
       const value=await readings(tts.sentences(text).map(item=>item.text));
       job.signal.throwIfAborted();
-      markup=value;markupText=text;annotationMessage='';
+      markup=value;markupText=text;annotationMessage=value.flat().some(token=>token.reading)?'':'Чтение для этого текста не найдено в словаре.';
     }catch{
       if(!job.signal.aborted)annotationMessage='Не удалось загрузить словарь фуриганы.';
     }finally{

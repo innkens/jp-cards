@@ -671,7 +671,9 @@ function grade(value){
 function moveCard(offset){
   const index=(session.index??0)+offset;
   if(!session.preview||index<0||index>=session.total)return;
-  stopSpeech();session.index=index;resetAnswer();
+  stopSpeech();
+  session.index=index;
+  resetAnswer(deckId.startsWith('ready:')?session.direction:undefined);
   if(history.state?.notebook)history.replaceState(historyEntry(),'');
   render(true);window.scrollTo(0,0);
 }

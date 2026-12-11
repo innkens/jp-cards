@@ -70,7 +70,7 @@ function count(text){
 
 export function setupTools({app,notify,go,onScore,browseCard}){
   let view='', origin=null, markup=[], markupText='', annotateJob=null, annotationMessage='', statisticsTimer, writeTimer;
-  let transcriptRevision=0, transcriptTimer;
+  let transcriptRevision=0, transcriptTimer, transcriptManualOpen=false;
   let playingText='', step=-1, boundary=null, playing='idle', itemList=[];
   let inlineKeyboard;
   let selectedStep=0, translating=null, translationTimer, translationMessage='', presentedShare='', returnFocus=null;
@@ -93,7 +93,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   }
   function mount(next){
     if(next==='tts'&&view!=='tts'){voiceState.ruby=false;voiceState.showTranslation=false;}
-    if(next==='stt'&&view!=='stt'){dictation.ruby=false;dictation.showTranslation=false;}
+    if(next==='stt'&&view!=='stt'){dictation.ruby=false;dictation.showTranslation=false;transcriptManualOpen=false;}
     view=next;
     if(view==='tts'&&globalThis.location){
       const shared=new URLSearchParams(location.hash.slice(1)).get('text');
@@ -224,7 +224,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       if(!job.signal.aborted){
         translationMessage='Автоматический перевод недоступен. Можно ввести перевод вручную.';
         if(status)status.textContent=translationMessage;
-        app.querySelector((transcript?'#transcript-translation-controls':'#translation-controls')+' details').open=true;
+        if(!transcript)app.querySelector('#translation-controls details').open=true;
       }
     }finally{
       translator?.destroy();
@@ -424,13 +424,14 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     app.innerHTML='<h1>Речь в текст</h1><p class="muted">Нажмите «Микрофон» и говорите по-японски. Расшифровку можно скопировать или озвучить.</p><div class="tools-grid"><section class="panel">'+micPanel()
       +'<label class="field">Расшифровка<textarea lang="ja" id="transcript" rows="9" placeholder="Здесь появится надиктованный текст">'+e(dictation.text)+'</textarea></label>'
       +'<div class="row speech-display-options"><label class="check"><input type="checkbox" id="transcript-ruby" '+(dictation.ruby?'checked':'')+'> Показать с фуриганой</label>'
-      +'<label class="check"><input type="checkbox" id="transcript-show-translation" '+(dictation.showTranslation?'checked':'')+'> Показать перевод на русский</label></div>'
+      +'<label class="check"><input type="checkbox" id="transcript-show-translation" '+(dictation.showTranslation?'checked':'') +'> Показать перевод на русский</label>'+button('Ввести свой перевод','transcript-manual','id="transcript-manual-toggle" aria-controls="transcript-manual-controls" aria-expanded="false"')+'</div>'
       +'<p id="transcript-ruby-status" role="status"></p><div id="transcript-reading" class="speech-preview jp transcript-reading" lang="ja" hidden></div>'
-      +'<div id="transcript-translation-controls" '+(dictation.showTranslation?'':'hidden')+'><p id="transcript-translation-status" class="muted" role="status"></p><details><summary>Ввести перевод вручную</summary><label class="field">Русский перевод<textarea id="transcript-manual-translation" lang="ru" rows="3">'+e(dictation.manualText)+'</textarea></label></details><div id="transcript-translation" class="transcript-reading" lang="ru">'+e(dictation.manualText)+'</div></div>'
+      +'<div id="transcript-translation-controls" '+(dictation.showTranslation?'':'hidden')+'><p id="transcript-translation-status" class="muted" role="status"></p><div id="transcript-translation" class="transcript-reading" lang="ru"></div></div>'
+      +'<div id="transcript-manual-controls" '+(transcriptManualOpen?'':'hidden')+'><label class="field">Ваш перевод<textarea id="transcript-manual-translation" lang="ru" rows="3">'+e(dictation.manualText)+'</textarea></label></div>'
       +'<p id="transcript-stats" class="muted"></p><div class="row">'+button('Копировать','copy')+button('Очистить','stt-clear')+button('Отменить последнее','undo')+button('Озвучить','transcript-tts')+'</div>'
       +'<p class="muted section">Если браузер поддерживает локальное распознавание, он подготовит японский языковой пакет. В остальных случаях звук может обрабатываться сервисом браузера.</p></section>'
       +'<section class="panel"><h2>История</h2><div id="tool-history">'+history(dictation.history)+'</div></section></div>';
-    updateMic();transcriptStats();
+    updateMic();transcriptStats();updateTranscriptTranslation();
   }
   function transcriptNode(){return app.querySelector('#transcript');}
   function transcriptStats(){
@@ -566,6 +567,13 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       case 'history-load':if(view==='tts')setText(voiceState.history[i].text);else setTranscript(dictation.history[i].text);break;
       case 'history-delete':(view==='tts'?voiceState.history:dictation.history).splice(i,1);persist();paintHistory();break;
       case 'history-clear':voiceState.history.length=0;persist();paintHistory();break;
+      case 'transcript-manual':{
+        transcriptManualOpen=!transcriptManualOpen;
+        if(transcriptManualOpen)dictation.showTranslation=false;
+        updateTranscriptTranslation();
+        if(transcriptManualOpen)app.querySelector('#transcript-manual-translation').focus();
+        break;
+      }
       case 'microphone':toggleMic();break;
       case 'mic-help':notify('Нажмите значок рядом с адресом сайта и выберите «Микрофон» → «Разрешить».');break;
       case 'copy':try{await navigator.clipboard.writeText(dictation.text);notify('Текст скопирован');}catch{transcriptNode()?.select();notify('Нажмите Ctrl+C, чтобы скопировать выделенный текст.');}break;
@@ -605,9 +613,15 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     cancelTranslation();
     const output=app.querySelector('#transcript-translation'),status=app.querySelector('#transcript-translation-status');
     if(!output||!status)return;
-    output.textContent=dictation.manualText;
-    status.textContent='';
-    if(!dictation.showTranslation||dictation.manualText.trim()||!dictation.text.trim())return;
+    const toggle=app.querySelector('#transcript-manual-toggle');
+    toggle.setAttribute('aria-expanded',String(transcriptManualOpen));
+    toggle.textContent=transcriptManualOpen?'Скрыть поле перевода':'Ввести свой перевод';
+    app.querySelector('#transcript-manual-controls').hidden=!transcriptManualOpen;
+    app.querySelector('#transcript-show-translation').checked=dictation.showTranslation;
+    app.querySelector('#transcript-translation-controls').hidden=!dictation.showTranslation;
+    output.textContent='';status.textContent='';
+    if(!dictation.showTranslation)return;
+    if(!dictation.text.trim()){status.textContent='Перевод появится после расшифровки речи.';return;}
     if(Array.from(dictation.text).length>5000){status.textContent='Автоматический перевод доступен для текста до 5000 символов.';return;}
     translationTimer=setTimeout(translateText,400);
   }
@@ -627,7 +641,6 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     }
     if(control.id==='transcript-manual-translation'){
       dictation.manualText=control.value;
-      updateTranscriptTranslation();
       saveSoon();return;
     }
     if(control.dataset.speechSetting){
@@ -650,7 +663,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
     }
     if(event.target.id==='transcript-show-translation'){
       dictation.showTranslation=event.target.checked;
-      app.querySelector('#transcript-translation-controls').hidden=!dictation.showTranslation;
+      if(dictation.showTranslation)transcriptManualOpen=false;
       updateTranscriptTranslation();
       saveSoon();return;
     }

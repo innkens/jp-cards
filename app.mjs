@@ -125,9 +125,9 @@ function home() {
     +'<section class="section"><h2>Списки слов</h2>'+readyGrid(wordLists)+'</section>'
     +'<h2>Мои колоды</h2>'
     +'<details><summary>Как пользоваться карточками</summary><ol>'
-    +'<li>Нажмите «Новая колода», задайте название и откройте колоду.</li>'
-    +'<li>Нажмите «Добавить карточку», введите японское слово и перевод, затем сохраните.</li>'
-    +'<li>В режиме «Учить» вспомните значение, покажите ответ и перейдите к следующей карточке. В режиме «Слушать» можно прослушать карточки подряд.</li>'
+    +'<li>Нажмите «Новая колода» и задайте название.</li>'
+    +'<li>На главной рядом с нужной колодой нажмите «Добавить карточку» и введите японское слово и перевод.</li>'
+    +'<li>Откройте карточку, вспомните значение и покажите ответ. Кнопка «Следующая карточка» продолжает просмотр этой колоды.</li>'
     +'</ol></details>'
     +(loadError?'<p class="error">'+esc(loadError)+'</p>':'')
     +'<div class="row toolbar">'+tag('Новая колода','new','','primary')+'</div>'
@@ -181,14 +181,13 @@ function homeResults() {
     const cards=deckCards(d.id), done=count(cards,learned);
     return '<article class="deck"><div class="row">'+levelBadge(d.level)+'</div><h2>'+esc(d.title)+'</h2>'
       +'<p class="muted">'+cards.length+' карточек · '+count(cards,c=>due(c))+' к повторению</p><div><progress max="'+Math.max(cards.length,1)+'" value="'+done+'" aria-label="Выучено"></progress><small>Выучено '+done+' / '+cards.length+'</small></div>'
-      +'<div class="row">'+tag('Открыть','deck',d.id,'primary')+'</div></article>';
+      +'<div class="row">'+tag('Открыть','deck',d.id,'primary')+tag('Добавить карточку','manual',d.id)+tag('Действия колоды','menu',d.id)+'</div></article>';
   }).join('')+'</div>';
 }
 function deckPage() {
   const d=deck(), cards=deckCards();
-  return tag('К колодам','home','','bare')+'<div class="row between section"><h1>'+esc(d.title)+'</h1>'+tag('Переименовать','rename',d.id,'bare')+'</div>'
+  return tag('К колодам','home','','bare')+'<div class="row between section"><h1>'+esc(d.title)+'</h1>'+'</div>'
     +'<div class="row">'+levelBadge(d.level)+'</div><p class="muted">'+levelsText(cards)+'</p>'
-    +'<div class="row toolbar">'+tag('Учить','study',d.id,'primary')+tag('Слушать','listen',d.id)+tag('Добавить карточку','manual',d.id)+tag('…','menu',d.id,'','aria-label="Действия колоды"')+'</div>'
     +'<div class="row"><input type="search" id="card-search" aria-label="Поиск по карточкам" placeholder="Слово, чтение или перевод" value="'+esc(query)+'">'
     +select('Статус',['Все','Новые','К повторению','Выучено'].map(x=>[x,x]),filter)+'</div>'+chips()+'<div id="results">'+cardResults()+'</div>';
 }
@@ -197,8 +196,8 @@ function cardResults() {
   const rules={'Все':()=>true,'Новые':isNew,'К повторению':c=>due(c),'Выучено':learned};
   const needle=query.trim().normalize('NFKC').toLowerCase();
   const cards=available().filter(c=>rules[filter](c)&&[clean(c.word),c.reading,c.readingRu,c.explanationTranslation].some(x=>x.normalize('NFKC').toLowerCase().includes(needle)));
-  if (!cards.length) return '<div class="panel empty"><h2>'+(deckCards().length?'Нет карточек по фильтру':'В колоде пока нет карточек')+'</h2>'+tag('Добавить карточку','manual',deckId,'primary')+'</div>';
-  if(!deckId.startsWith('ready:')&&!manageCards)return '<div class="cards">'+cards.map(c=>
+  if (!cards.length) return '<div class="panel empty"><h2>'+(deckCards().length?'Нет карточек по фильтру':'В колоде пока нет карточек')+'</h2></div>';
+  if(!manageCards)return '<div class="cards">'+cards.map(c=>
     '<article class="card">'+tag('<span class="jp">'+ruby(c.word,'word',{ruby:'always'})+'</span> '+(c.draft?'Заполнить карточку':'Открыть карточку'),
       c.draft?'edit':'open-card',c.id)+'</article>').join('')+'</div>';
   return '<div class="cards">'+cards.map(c=>'<details class="card" data-card="'+esc(c.id)+'" '+(openCards.has(c.id)?'open':'')+'><summary><span class="row"><strong class="jp">'+cardRuby(c)+'</strong><span class="muted">'+esc(c.reading)+'</span>'+levelBadge(c.level)+statusBadge(c)+speakButton('word',c,'Прослушать слово')+'</span></summary>'
@@ -222,14 +221,15 @@ function sessionPage() {
   }
   const c=card(session.queue[0]);
   const done=session.total-session.queue.length;
+  const next=(!session.preview||session.queue.length>1)?tag('Следующая карточка','next-card','','primary'):'';
   return '<div class="study">'+exit+'<progress max="'+session.total+'" value="'+done+'" aria-label="Прогресс подхода"></progress><p class="muted" aria-live="polite">'+(done+1)+' / '+session.total+'</p>'
     +'<div class="panel"><div class="front" aria-live="polite"><div class="word">'+cardRuby(c)+'</div><p><span lang="ja">'+esc(c.reading)+'</span> · '+esc(c.readingRu)+'</p>'
     +'<div class="row" style="justify-content:center">'+(session.revealed?levelBadge(c.level)+'<span>'+esc(c.partOfSpeech)+'</span>':'')+speakButton('word',c,'Прослушать')+'</div></div>'
     +(session.revealed?(typeof session.match==='boolean'?'<p role="status">'+(session.match?'Ответ совпал.':'Ответ отличается. Сверьте его с переводом.')+'</p>':'')
-      +answer(c)+'<div class="row">'+tag(session.preview?'К колоде':'Следующая карточка','next-card','','primary')+'</div>'
+      +answer(c)+(session.preview?'':'<div class="row">'+next+'</div>')
       :tag('Показать ответ','reveal','','primary')
         +'<form id="study-answer" class="row section"><label>Введите ответ <input name="answer" required></label><button type="submit">Проверить</button></form>')
-    +'</div>'+pronunciation()+'</div>';
+    +(session.preview&&next?'<div class="row section">'+next+'</div>':'')+'</div>'+pronunciation()+'</div>';
 }
 function listeningPage() {
   const queue=listenable(), c=queue[listen.index];
@@ -641,12 +641,15 @@ const actions={
   'open-card':id=>{
     const opened=card(id);
     if(!opened||opened.deckId!==deckId||opened.draft)return;
-    session={queue:[id],total:1,log:[],revealed:false,preview:true};
+    const cards=deckCards().filter(item=>!item.draft);
+    const index=cards.findIndex(item=>item.id===id);
+    session={queue:cards.slice(index).map(item=>item.id),total:cards.length,log:[],revealed:false,preview:true};
     go('study');
   },
-  'manage-cards':()=>{
+  'manage-cards':id=>{
     dialog.close();
-    manageCards=!manageCards;
+    go('deck',id);
+    manageCards=true;
     render();
   },
   home:()=>leaveStudy('home',null),theme:()=>{library.theme=library.theme==='light'?'dark':'light';changed();render();},
@@ -666,7 +669,7 @@ const actions={
   menu:id=>openDialog('Действия колоды','<div class="row">'
     +tag('Настройки колоды','settings',id,'','type="button"')
     +tag('Настройки воспроизведения','playback-settings',id,'','type="button"')
-    +(!id.startsWith('ready:')?tag(manageCards?'Вернуться к карточкам':'Управление карточками','manage-cards',id,'','type="button"'):'')
+    +(!id.startsWith('ready:')?tag('Управление карточками','manage-cards',id,'','type="button"'):'')
     +tag('Скачать CSV','csv',id,'','type="button"')
     +tag('Удалить колоду','remove',id,'danger','type="button"')+'</div>',()=>{}),
   'playback-settings':id=>openDialog('Настройки воспроизведения',
@@ -708,7 +711,13 @@ const actions={
   },
   exit:()=>leaveStudy('deck'),
   reveal:()=>{session.revealed=true;render();app.querySelector('[data-action=next-card]')?.focus();},
-  'next-card':()=>{if(session.preview)go('deck');else grade(session.match===false?1:2);},play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
+  'next-card':()=>{
+    if(!session.preview){grade(session.match===false?1:2);return;}
+    if(session.queue.length<2)return;
+    stopSpeech();
+    session.queue.shift();session.revealed=false;session.match=null;
+    render(true);window.scrollTo(0,0);
+  },play:togglePlayback,step:id=>jump(listen.index+Number(id)),jump:id=>jump(Number(id))
 };
 app.addEventListener('submit',event=>{
   if(event.target.id!=='study-answer'||page!=='study'||session.revealed)return;

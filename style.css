@@ -184,7 +184,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100
 .deck-filters > * { height: 100%; }
 .deck-phrases, .dictionary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ready-grid { display: grid; gap: .75rem; grid-auto-rows: 1fr; }
-.theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ready-tile { min-width: 0; grid-template-rows: auto 1fr auto; gap: .45rem; padding: .85rem; }
 .ready-tile h3 { margin: 0; font-size: var(--type-control); line-height: 1.35; overflow-wrap: anywhere; }
 .ready-tile-count { color: var(--accent-text); display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .25rem; font-size: var(--type-japanese); font-weight: var(--weight-emphasis); }
@@ -199,7 +199,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100
 .dictionary-study .card-navigation { margin-bottom: 0; }
 .dictionary-study .answer { width: min(100%, 31rem); align-self: center; margin-top: 0; }
 @media(max-width: 760px) {
-  .dictionary-grid, .deck-phrases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dictionary-grid, .theme-grid, .deck-phrases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media(max-width: 520px) {
   .deck-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

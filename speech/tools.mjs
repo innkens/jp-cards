@@ -8,18 +8,6 @@ import {listeningNotes} from './listening-notes.mjs';
 import {hasKanji,readings} from './furigana.mjs';
 
 const ttsKey='jp-speech.tts.v1',sttKey='jp-speech.stt.v1';
-const examples=[
-  'おはようございます。きょうはいい天気です。公園へ行きます。\n\n友達とお弁当を食べます。',
-  '毎朝、駅まで歩いています。雨の日はバスに乗ります。電車の中で本を読むのが好きです。',
-  '最近、朝の時間を有効に使うために、少し早く起きるようにしています。はじめは大変でしたが、少しずつ慣れてきました。',
-  '知らない町を歩くと、普段は気づかないような小さな発見があります。道に迷ったおかげで、静かな喫茶店を見つけました。'
-];
-const exampleTranslations=[
-  ['Доброе утро.','Сегодня хорошая погода.','Я пойду в парк.','Мы с друзьями поедим бэнто.'],
-  ['Каждое утро я иду пешком до станции.','В дождливые дни я еду на автобусе.','Мне нравится читать книги в поезде.'],
-  ['В последнее время я стараюсь вставать пораньше, чтобы с пользой проводить утро.','Поначалу было трудно, но я постепенно привык.'],
-  ['Когда гуляешь по незнакомому городу, замечаешь мелочи, мимо которых обычно проходишь.','Я заблудился и благодаря этому нашёл тихую кофейню.']
-];
 const safeHistory=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x?.text==='string'&&Number.isFinite(x.date)).slice(0,max):[];
 const previous=tts.readLocal(ttsKey,{})??{},past=tts.readLocal(sttKey,{})??{};
 const voiceState={text:typeof previous.text==='string'?previous.text:'',ruby:previous.ruby===true,loop:Boolean(previous.loop),pauseAfter:Boolean(previous.pauseAfter),
@@ -82,7 +70,7 @@ function count(text){
 export function setupTools({app,notify,go,onScore,browseCard}){
   let view='', origin=null, markup=[], markupText='', annotateJob=null, annotationMessage='', statisticsTimer, writeTimer;
   let transcriptRevision=0, transcriptTimer;
-  let playingText='', step=-1, boundary=null, playing='idle', itemList=[], exampleIndex=0;
+  let playingText='', step=-1, boundary=null, playing='idle', itemList=[];
   let inlineKeyboard;
   let selectedStep=0, translating=null, translationTimer, translationMessage='', presentedShare='', returnFocus=null;
   let mode=null,mic='idle',recordMessage='',errorCode='',timer=null,started=0,fragments=[],spoken='',interim='',target=null,result=null;
@@ -121,8 +109,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   function renderTts(){
     app.innerHTML='<h1>Текст в речь</h1><p class="muted">Введите или вставьте японский текст в поле ниже, затем нажмите «Озвучить», чтобы его прослушать.</p><div class="tools-grid tts-layout"><section class="panel tts-editor">'
       +'<div class="tts-entry"><label class="field">Японский текст<textarea id="speech-draft" rows="7" lang="ja" placeholder="Вставьте японский текст: хирагана, катакана, кандзи">'+e(voiceState.text)+'</textarea></label>'
-      +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Вставить пример','example','aria-describedby="example-note"')+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
-      +'<p class="muted" id="example-note">Кнопка заменяет текст. Готовые примеры идут по кругу.</p>'
+      +'<p class="muted" id="speech-stats"></p><div class="row">'+button('Очистить','tts-clear')+(navigator.clipboard?.readText?button('Вставить из буфера','paste'):'')+'</div>'
       +'<details class="section"><summary>Японская клавиатура</summary><div class="jp-keyboard" data-jp-keyboard></div></details>'
       +'<div class="row speech-display-options"><label class="check"><input type="checkbox" id="show-translation" '+(voiceState.showTranslation?'checked':'')+'> Показать перевод на русский</label>'
       +'<label class="check"><input type="checkbox" id="show-ruby" '+(voiceState.ruby?'checked':'')+'> Показать с фуриганой</label></div><div id="annotation-status" role="status"></div>'
@@ -542,10 +529,6 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       case 'play':togglePlayback();break;
       case 'stop':tts.stopSpeech();break;
       case 'sentence':if(Array.from(voiceState.text).length<=5000)startTts(i,event.shiftKey);break;
-      case 'example':{
-        const index=exampleIndex++%examples.length;
-        setText(examples[index],null,exampleTranslations[index].join('\n'));break;
-      }
       case 'previous-sentence':moveSentence(-1);break;
       case 'next-sentence':moveSentence(1);break;
       case 'repeat-sentence':moveSentence(0,true);break;

@@ -140,14 +140,30 @@ export function migrate(value) {
     else deck.title='Японский N5';
   }
   return {version:3,decks:decks.filter(deck=>!obsolete.has(deck.id)),cards:cards.filter(card=>!obsolete.has(card.deckId)),
+    ...(Array.isArray(value.reviews)?{reviews:value.reviews.filter(event=>event&&typeof event.id==='string'&&typeof event.cardId==='string'&&Number.isFinite(event.at)&&[0,1,2,3].includes(event.grade)).map(({id,cardId,at,grade})=>({id,cardId,at,grade}))}:{}),
     days:Array.isArray(value.days)?value.days.filter(x=>typeof x==='string'):[],theme:value.theme==='dark'?'dark':'light'};
 }
 export function merge(current, incoming) {
   const decks = new Map(current.decks.map(d=>[d.id,d]));
   const cards = new Map(current.cards.map(c=>[c.id,c]));
   for (const deck of incoming.decks) if (!decks.has(deck.id)) decks.set(deck.id,deck);
-  for (const card of incoming.cards) if (!cards.has(card.id)) cards.set(card.id,card);
-  return {...current,decks:[...decks.values()],cards:[...cards.values()],days:[...new Set([...current.days,...incoming.days])]};
+  const currentReviews=current.reviews??[], incomingReviews=incoming.reviews??[];
+  const latest=events=>{
+    const result=new Map();
+    for(const {cardId,at} of events)if(at>(result.get(cardId)??0))result.set(cardId,at);
+    return result;
+  };
+  const currentDates=latest(currentReviews), incomingDates=latest(incomingReviews);
+  for(const card of incoming.cards){
+    const existing=cards.get(card.id);
+    if(!existing){cards.set(card.id,card);continue;}
+    if((isNew(existing)&&!isNew(card))||(incomingDates.get(card.id)??0)>(currentDates.get(card.id)??0)){
+      cards.set(card.id,{...existing,...Object.fromEntries(Object.keys(initialProgress).map(key=>[key,card[key]]))});
+    }
+  }
+  const reviews=[...new Map([...incomingReviews,...currentReviews].map(event=>[event.id,event])).values()];
+  return {...current,decks:[...decks.values()],cards:[...cards.values()],days:[...new Set([...current.days,...incoming.days])],
+    ...(reviews.length?{reviews}:{})};
 }
 
 const csvCell = value => '"'+String(value??'').replace(/"/gu,'""')+'"';

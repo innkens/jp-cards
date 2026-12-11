@@ -22,7 +22,7 @@ const esc=text=>text.replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 
 export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
   let physical=readLocal(modeKey,false)===true;
-  let shift='off',lastShift=-Infinity,pending='',pendingEnd=0,writing=false,composing=false,held=false;
+  let shift=false,pending='',pendingEnd=0,writing=false,composing=false,held=false;
   let index=0;
   const rowMarkup=rows.map((row,rowIndex)=>'<div class="jp-keyboard-row'+(rowIndex===6?' jp-keyboard-small':'')+'">'+row.map(([base,alternate,label])=>{
     const special=alternate===undefined;
@@ -40,15 +40,15 @@ export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
   const buttons=[...host.querySelectorAll('[data-kana-key]')];
   const actions=[...host.querySelectorAll('[data-kana-action]')];
   const disabled=()=>{for(const button of actions)button.disabled=button.dataset.kanaAction==='clear'?!field.value:!field.value.trim();};
-  const shifted=()=>shift!=='off'||held;
+  const shifted=()=>shift||held;
   function renderKeys(){
     buttons.forEach((button,i)=>{
       const [base,alternate,label]=controls[i];
       const face=button.querySelector('.jp-keyboard-face');
       if(base==='shift'){
         button.setAttribute('aria-pressed',String(shifted()));
-        face.textContent=shift==='locked'?'⇧ 🔒':'⇧';
-        button.title=shift==='locked'?'Катакана зафиксирована':'Shift — катакана';
+        face.textContent='⇧';
+        button.title=shift?'Переключить на хирагану':'Переключить на катакану';
       }else if(alternate!==undefined&&!label){
         const active=shifted()?alternate:base;
         face.textContent=active;button.setAttribute('aria-label',active);
@@ -103,9 +103,8 @@ export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
     if(/^[a-z]$/iu.test(char)){
       event.preventDefault();
       const continuing=atPending(), previous=continuing?pending:'';
-      const {output,pending:next}=stepRomaji(previous,(event.shiftKey||shift!=='off')?char.toUpperCase():char.toLowerCase());
+      const {output,pending:next}=stepRomaji(previous,(event.shiftKey||shift)?char.toUpperCase():char.toLowerCase());
       replace(output+next,continuing?pendingEnd-previous.length:field.selectionStart,field.selectionEnd,next);
-      if(output&&shift==='once'){shift='off';renderKeys();}
       return;
     }
     if(Object.hasOwn(physicalSymbols,char)||char==="'"){
@@ -129,14 +128,11 @@ export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
     if(button.hasAttribute('data-kana-key')){
       const [base,alternate]=controls[Number(button.dataset.kanaKey)];
       if(base==='shift'){
-        const now=performance.now();
-        shift=shift==='locked'?'off':shift==='once'?(now-lastShift<=450?'locked':'off'):'once';
-        lastShift=now;renderKeys();return;
+        shift=!shift;renderKeys();return;
       }
       if(base==='backspace'){remove();return;}
       if(base==='space'||base==='line'||base==='tab'){replace({space:' ',line:'\n',tab:'\t'}[base]);return;}
       replace(shifted()?alternate:base);
-      if(shift==='once'){shift='off';renderKeys();}
       return;
     }
     if(button.dataset.kanaAction==='clear'){
@@ -165,7 +161,7 @@ export function setupKeyboard(app,{notify,send}) {
         '<div class="jp-keyboard" data-jp-keyboard></div>'+
         '<p class="muted section">Печатайте ромадзи — латиница сама превращается в кану: ka → か, shi → し, kka → っか. С Shift — катакана, клавиша дефиса печатает ー.</p></section>'+
         '<section class="panel section keyboard-panel" aria-labelledby="keyboard-help"><h2 id="keyboard-help">Как пользоваться клавиатурой</h2><ol>'+
-        '<li><strong>Нажимайте клавиши</strong><p>Мышью или пальцем — буквы появятся в поле выше. Shift печатает заглавные и знаки в углу клавиши, двойное нажатие включает Caps Lock.</p></li>'+
+        '<li><strong>Нажимайте клавиши</strong><p>Мышью или пальцем — буквы появятся в поле выше. Экранный Shift переключает хирагану и катакану до следующего нажатия.</p></li>'+
         '<li><strong>Или печатайте на своей клавиатуре</strong><p>Когда включено «Печатать с клавиатуры компьютера», японский набирается ромадзи: ka превращается в か, с Shift — в катакану. Ничего не нужно устанавливать.</p></li>'+
         '<li><strong>Послушайте текст</strong><p>«Слушать» открывает текст в озвучке, где его прочитает вслух естественный голос, — так удобно проверить написание и произношение.</p></li>'+
         '<li><strong>Скопируйте и вставьте</strong><p>Скопируйте текст и вставьте его в сообщение, письмо, поиск или документ. Текст остаётся в этом браузере, пока вы его не очистите.</p></li>'+

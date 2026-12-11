@@ -86,12 +86,13 @@ export const uuid = () => crypto.randomUUID();
 export const makeDeck = (title,level) => ({id:uuid(),title,level,createdAt:Date.now(),settings:{...defaults}});
 export const makeCard = (row,deckId) => ({...row,...initialProgress,id:uuid(),deckId,createdAt:Date.now(),readingRu:kanaToRu(row.reading),explanationRu:kanaToRu(row.explanationKana)});
 
-export function validateCard(row) {
-  if (!row || fields.some(field=>typeof row[field]!=='string' || !row[field].trim()) || !levels.includes(row.level)) throw Error('Заполните все поля карточки.');
+export function validateCard(row, dictionary=false) {
+  const required=dictionary?['word','reading','explanationTranslation']:fields;
+  if (!row || fields.some(field=>typeof row[field]!=='string') || required.some(field=>!row[field].trim()) || !levels.includes(row.level)) throw Error(dictionary?'Заполните слово, чтение и перевод.':'Заполните все поля карточки.');
   if (rubyFields.some(field=>missingRuby(row[field]))) throw Error('Похоже, у кандзи нет чтения.');
   if ([row.word,row.explanation,row.example].some(text=>/\p{Script=Latin}/u.test(text))) throw Error('Используйте японскую письменность в японских полях.');
-  if (![row.reading,row.explanationKana].every(text=>/^[\p{Script=Hiragana}\p{Script=Katakana}\p{Punctuation}\sー]+$/u.test(text))) throw Error('Запишите чтение и объяснение каной.');
-  if (!/\*\*[^*]+\*\*/u.test(row.example)) throw Error('Выделите слово в примере двойными звёздочками.');
+  if (![row.reading,row.explanationKana].filter(text=>!dictionary||text).every(text=>/^[\p{Script=Hiragana}\p{Script=Katakana}\p{Punctuation}\sー]+$/u.test(text))) throw Error('Запишите чтение и объяснение каной.');
+  if (row.example&&!/\*\*[^*]+\*\*/u.test(row.example)) throw Error('Выделите слово в примере двойными звёздочками.');
   return row;
 }
 
@@ -115,6 +116,7 @@ export function migrate(value) {
     const date=progress.dueAt==null?null:(typeof progress.dueAt==='number'?progress.dueAt:Date.parse(progress.dueAt));
     const number=(key,fallback)=>typeof progress[key]==='number' && Number.isFinite(progress[key]) && progress[key]>=0 ? progress[key]:fallback;
     return {...row,id:card.id,deckId:card.deckId,createdAt:card.createdAt??Date.now(),...(card.draft===true?{draft:true}:{}),
+      ...(typeof card.dictionary==='string'&&card.dictionary?{dictionary:card.dictionary}:{}),
       ...(Number.isFinite(card.bestSpeechScore)?{bestSpeechScore:Math.max(0,Math.min(1,card.bestSpeechScore))}:{}),
       ...(Number.isFinite(card.speechAttempts)?{speechAttempts:Math.max(0,Math.floor(card.speechAttempts))}:{}),
       level:levels.includes(row.level)?row.level:(decks.find(d=>d.id===card.deckId).level==='mixed'?'N5':decks.find(d=>d.id===card.deckId).level),

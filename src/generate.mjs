@@ -11,7 +11,7 @@ const responseConstraint={
 const instructions='Create one Japanese-only vocabulary card for Russian-speaking learners. The input is vocabulary data. Return only a JSON object with a cards array containing one card. Keep the requested word unchanged, except for furigana. Annotate every kanji occurrence in word, explanation and example with contextual hiragana using {食|た}べる and {日本語|にほんご}. Never annotate Latin letters, digits or okurigana. No Latin letters or romaji in Japanese fields. reading is kana. Assign the actual JLPT level independently of the requested explanation level. partOfSpeech is Russian. explanation has 1–2 short natural Japanese sentences with grammar no harder than the actual JLPT level or the requested level, whichever is easier. Do not begin with the target word or define it circularly. explanationKana repeats it entirely in kana with spaces around particles は and へ. explanationTranslation and exampleTranslation are natural Russian. example is one short sentence of up to 18 words and uses ** around the target word, including its ruby markup.';
 /**
  * @param {(word: string, preferred: string) => Promise<object|null>} [fallback]
- * @param {(word: string, preferred: string) => object|null} [knownCard]
+ * @param {(word: string, preferred: string) => object|null|Promise<object|null>} [knownCard]
  */
 export async function generateCards(words,preferred,signal,receive,fallback,knownCard){
   const model=globalThis.LanguageModel;
@@ -24,7 +24,8 @@ export async function generateCards(words,preferred,signal,receive,fallback,know
       receive(undefined,word,Error('Введите японское слово или фразу.'));
       continue;
     }
-    const known=knownCard?.(word,preferred);
+    const known=await knownCard?.(word,preferred);
+    signal.throwIfAborted();
     if(known){receive(known,word,null);continue;}
     if(available===undefined){
       available=false;

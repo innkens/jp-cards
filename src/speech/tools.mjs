@@ -423,15 +423,17 @@ export function setupTools({app,notify,go,onScore,browseCard}){
   function updateTranscriptReading(){
     const output=app.querySelector('#transcript-reading'),status=app.querySelector('#transcript-ruby-status');
     if(!output)return;
-    const revision=++transcriptRevision,text=dictation.text;
+    const revision=++transcriptRevision,text=transcriptNode()?.value??dictation.text;
     clearTimeout(transcriptTimer);
     output.hidden=true;status.textContent='';
-    if(!dictation.ruby||!text.trim())return;
+    if(!dictation.ruby)return;
+    if(!text.trim()){status.textContent='Фуригана появится после распознавания текста с кандзи.';return;}
+    if(!hasKanji(text)){status.textContent='В распознанном тексте нет кандзи. Кана уже показывает чтение.';return;}
     if(Array.from(text).length>5000){status.textContent='Фуригана доступна для текста до 5000 символов.';return;}
     transcriptTimer=setTimeout(async()=>{
       status.textContent=hasKanji(text)?'Размечаем чтение…':'';
       try{
-        const [tokens]=await readings([text]);
+        const [tokens]=await withDeadline(10000,null,()=>readings([text]));
         if(revision!==transcriptRevision)return;
         output.innerHTML=rubyTokens(tokens);output.hidden=false;
         status.textContent=tokens.some(token=>!token.reading&&hasKanji(token.base))?'Словарь не определил чтение отдельных кандзи.':'';

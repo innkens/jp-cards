@@ -11,7 +11,7 @@ import {setupMinna} from './minna.mjs';
 import {stopPlaybackWithin} from './speech/playback.mjs';
 import {versionHistory,showVersion,showWhatsNew} from './version.mjs';
 import {generateCards} from './generate.mjs';
-import {fallbackCard,knownCard} from './card-fallback.mjs';
+import {dictionaryCard,fallbackCard,knownCard} from './card-fallback.mjs';
 
 const {levels, clean, due, isNew, learned, status, makeCard, makeDeck, fields, migrate, merge, review} = core;
 const app=document.querySelector('#app');
@@ -101,6 +101,9 @@ const isRussianSpeech=field=>field==='explanationTranslation'||field==='exampleT
 const speakButton=(what,c,label)=>tag('◖)) '+esc(label),'speak',c.id,'','data-what="'+what+'" aria-label="'+esc(label)+'" '+(!speechAvailable(isRussianSpeech(what)?'ru-RU':'ja-JP')||!c[what]?.trim()?'disabled':''));
 const quickActions=c=>'<div class="row">'+tag('Озвучить пример','example-tool',c.id)+tag('Проверить произношение','pronounce',c.id)+'</div>';
 function answer(c) {
+  if(c.dictionary&&!c.explanation&&!c.example)return '<div class="answer"><section><h3>Значение</h3><p>'+esc(c.explanationTranslation)+'</p>'
+    +'<p class="muted"><a href="https://ru.wiktionary.org/wiki/'+encodeURIComponent(c.dictionary)+'">Викисловарь</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>'
+    +tag('Проверить произношение','pronounce',c.id)+'</section></div>';
   const settings=['N5','N4','N3'].includes(c.level)?{ruby:'always'}:deck().settings;
   const example=sentences(c.example).map(part=>'<span data-example-sentence>'+ruby(part.text,'example',settings)+'</span>').join(' ');
   return '<div class="answer"><section><h3>Значение</h3><p class="jp">'+ruby(c.explanation,'explanation',settings)+'</p>'
@@ -333,9 +336,12 @@ function removeDeck(d) {
 const labels={word:'Слово с фуриганой',reading:'Чтение каной',level:'Уровень JLPT',partOfSpeech:'Часть речи',explanation:'Японское объяснение с фуриганой',explanationKana:'Объяснение каной, частицы отделяйте пробелами',explanationTranslation:'Перевод объяснения',example:'Пример с фуриганой и **выделенным словом**',exampleTranslation:'Перевод примера'};
 function editCard(existing) {
   const row=existing??{level:deck().level==='mixed'?'N5':deck().level};
-  const body=fields.map((field,i)=>'<label class="field">'+esc(labels[field])+(field==='level'?select('level',levelOptions,row.level):i>=4?'<textarea name="'+field+'" required>'+esc(row[field])+'</textarea>':'<input name="'+field+'" value="'+esc(row[field])+'" required>')+'</label>').join('');
+  const body=fields.map((field,i)=>{
+    const required=!existing?.dictionary||['word','reading','explanationTranslation'].includes(field)?' required':'';
+    return '<label class="field">'+esc(labels[field])+(field==='level'?select('level',levelOptions,row.level):i>=4?'<textarea name="'+field+'"'+required+'>'+esc(row[field])+'</textarea>':'<input name="'+field+'" value="'+esc(row[field])+'"'+required+'>')+'</label>';
+  }).join('');
   openDialog(existing?'Редактировать карточку':'Создать карточку вручную',body+buttons(),data=>{
-    const value=core.validateCard(Object.fromEntries([...data].map(([key,text])=>[key,text.trim()])));
+    const value=core.validateCard(Object.fromEntries([...data].map(([key,text])=>[key,text.trim()])),Boolean(existing?.dictionary));
     const newCard=makeCard(value,existing?.deckId??deckId);
     if (deckCards(newCard.deckId).some(c=>c.id!==existing?.id&&core.duplicateKey(c)===core.duplicateKey(newCard))) throw Error('Карточка с таким словом и чтением уже есть.');
     if (existing) Object.assign(existing,value,{draft:false,readingRu:newCard.readingRu,explanationRu:newCard.explanationRu});
@@ -370,10 +376,12 @@ function saveDrafts(id,words,level) {
   if(!drafts.length)return;
   void Promise.allSettled(drafts.map(async draft=>{
     const original=draft.word;
-    const suggestion=await fallbackCard(core.inputKey(original),draft.level);
+    const key=core.inputKey(original);
+    const suggestion=await dictionaryCard(key,draft.level)??await fallbackCard(key,draft.level);
     if(!suggestion?.reading||card(draft.id)!==draft||!draft.draft||draft.word!==original||draft.reading)return;
     const {word,reading,readingRu,explanationTranslation}=makeCard(suggestion,id);
     Object.assign(draft,{word,reading,readingRu,explanationTranslation});
+    if(suggestion.dictionary)Object.assign(draft,{dictionary:suggestion.dictionary,partOfSpeech:suggestion.partOfSpeech,draft:suggestion.draft});
     changed();
   })).then(()=>{
     if(page==='deck'&&deckId===id&&!dialog.open)render();
@@ -383,7 +391,7 @@ function addWords(id,preset='',levelOverride,completing=false) {
   const d=library.decks.find(item=>item.id===id);
   openDialog(completing?'Дополнить карточку':'Добавить слова','<label class="field">По одному слову на строку<textarea name="words" placeholder="食べる&#10;学校" required autofocus'+(completing?' readonly':'')+'>'+esc(preset)+'</textarea></label>'
     +'<label class="field">Уровень карточек'+select('preferred',[['mixed','Определить автоматически'],...levelOptions],levelOverride??d.level)+'</label>'
-    +'<p class="muted">Сначала сайт ищет готовую карточку. Если её нет, он заполнит поля с помощью доступной модели. Если модель недоступна, слово сохранится как черновик.</p>'
+    +'<p class="muted">Сначала сайт ищет слово в японско-русском словаре. При совпадении он сохранит чтение и перевод. Если данных не хватит, можно дополнить черновик вручную.</p>'
     +'<div class="row"><button class="primary">'+(completing?'Дополнить автоматически':'Создать автоматически')+'</button>'
     +(completing?'':'<button value="draft">Сохранить без ИИ</button>'+tag('Создать вручную','manual',id,'','type="button"'))+'</div>',(data,submitter)=>{
       if(generation) return;
@@ -416,7 +424,14 @@ function addWords(id,preset='',levelOverride,completing=false) {
             const cards=deckCards(id);
             const existing=cards.find(c=>c.draft&&core.inputKey(c.word)===word);
             const duplicate=cards.some(c=>c.id!==existing?.id&&(core.duplicateKey(c)===core.duplicateKey(fresh)||(row.draft&&core.inputKey(c.word)===word)));
-            if(existing&&row.draft&&completing) {
+            if(existing&&row.dictionary&&!duplicate) {
+              for(const key of ['reading','readingRu','explanationTranslation','partOfSpeech'])if(!existing[key]&&fresh[key])existing[key]=fresh[key];
+              if(!existing.word.includes('{')&&row.word.includes('{'))existing.word=row.word;
+              existing.dictionary=row.dictionary;
+              existing.draft=row.draft;
+              changed();
+              if(row.draft)drafts++;else saved++;
+            }else if(existing&&row.draft&&completing) {
               for(const key of ['reading','readingRu','explanationTranslation'])if(!existing[key]&&fresh[key])existing[key]=fresh[key];
               if(!existing.word.includes('{')&&row.word.includes('{'))existing.word=row.word;
               changed();drafts++;message='Черновик сохранён. Доступные словарные данные добавлены.';
@@ -428,7 +443,7 @@ function addWords(id,preset='',levelOverride,completing=false) {
             }
           }
           progress();
-        },fallbackCard,knownCard);
+        },fallbackCard,(word,level)=>knownCard(word,level)??dictionaryCard(word,level));
       } catch(error) {message=controller.signal.aborted?'Генерация отменена.':error.message;}
       generation=null;
       if(page==='deck') render();
@@ -523,8 +538,8 @@ const tools=setupTools({
   },
   browseCard:({next,id})=>go(next,id)
 });
-const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text,null,true)});
-const tegaki=setupTegaki(app,{notify,base,listen:text=>tools.transcribe(text,null,true)});
+const keyboard=setupKeyboard(app,{notify,send:text=>tools.transcribe(text)});
+const tegaki=setupTegaki(app,{notify,base,listen:text=>tools.transcribe(text)});
 const kanji=setupKanji(app,{base,open:(sign,group)=>go('kanji',deckId,true,sign?'/'+encodeURIComponent(sign):group?'#kanji-strokes-'+group:'')});
 const reading=setupReading(app,{base,notify,open:id=>go('reading',deckId,true,id?'/'+id:'')});
 const minna=setupMinna(app);

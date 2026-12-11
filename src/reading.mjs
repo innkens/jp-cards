@@ -9,7 +9,6 @@ const escape=value=>String(value).replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;
 const button=(label,action,classes='')=>'<button type="button" class="'+classes+'" data-read-action="'+action+'">'+label+'</button>';
 const stateKey='jp-reading.catalog.v1';
 const ownKey='jp-reading.draft.v1';
-const rubyKey='jp-reading.ruby.v1';
 const previousLevels={A1:'N5',A2:'N4',B1:'N3',B2:'N2',C1:'N1'};
 const option=(id,label,selected)=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+label+'</option>';
 const textAsset=(name,signal)=>fetch(new URL('./reading-data/'+name,import.meta.url),{signal}).then(response=>{
@@ -24,7 +23,7 @@ export function setupReading(app,{base,notify,open}){
   const filter={level:levels.includes(level)?level:'',topic:Object.hasOwn(topics,saved.topic)?saved.topic:'',group:saved.group==='topic'?'topic':'level'};
   const draft=readLocal(ownKey,'');
   let own=typeof draft==='string'?draft:'';
-  let ruby=readLocal(rubyKey,false)===true,rubyRevision=0,rubyTimer;
+  let ruby=false,rubyRevision=0,rubyTimer;
   const originals=new WeakMap();
   const route=base+'/reading';
   const link=(target,label,style='')=>'<a class="'+style+'" href="'+route+(target?'/'+target:'')+'" data-read-link="'+target+'">'+label+'</a>';
@@ -36,7 +35,7 @@ export function setupReading(app,{base,notify,open}){
     '<p class="muted" data-reading-micstatus role="status"></p><div data-reading-alignment></div>';
   function leave(){
     const previous=active;active=null;previous?.abort();
-    clearTimeout(rubyTimer);rubyRevision++;
+    clearTimeout(rubyTimer);rubyRevision++;ruby=false;
     stopRecognition({discard:true,immediate:true});stopSpeech();
     setup=null;attempt=null;readingMode='idle';playMode='idle';loadedClip=null;fragment=0;
   }
@@ -325,7 +324,7 @@ export function setupReading(app,{base,notify,open}){
   app.addEventListener('change',event=>{
     if(!active)return;
     if(event.target.matches('[data-reading-ruby-switch]')){
-      ruby=event.target.checked;writeLocal(rubyKey,ruby);
+      ruby=event.target.checked;
       if(ruby&&setup?.field)ownPreview(setup.field.value);else updateRuby();
       return;
     }

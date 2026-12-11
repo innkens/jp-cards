@@ -191,7 +191,9 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     const reading=item.chunks?.length===1?item.reading:undefined;
     const prepared=lang==='ja-JP'&&typeof document!=='undefined'
       ?preparedJapaneseClip(text,reading,speechSettings.pitch):null;
-    if(lang!=='ja-JP'||(!prepared&&!cloudSpeechAvailable())){speakWithBrowser();return;}
+    const mobile=/Android|iPhone|iPad|iPod/u.test(globalThis.navigator?.userAgent??'')||
+      (globalThis.navigator?.platform==='MacIntel'&&globalThis.navigator.maxTouchPoints>1);
+    if(lang!=='ja-JP'||(!prepared&&(!cloudSpeechAvailable()||(mobile&&voices('ja').length)))){speakWithBrowser();return;}
     const cloud={abort:new AbortController()};
     job.cloud=cloud;
     job.button?.setAttribute('aria-busy','true');
@@ -207,8 +209,7 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
         if(error.name!=='AbortError'||job.state!=='paused')fallback();
       });
     };
-    const clip=prepared?Promise.resolve(null):getJapaneseClip(text,reading,rate,speechSettings.pitch,cloud.abort.signal);
-    void clip.then(blob=>{
+    const useClip=blob=>{
         if(!ownsClip())return;
         if(!prepared&&!blob){cloud.failed=true;cloud.resume();return;}
         const audio=sharedAudio();
@@ -223,7 +224,9 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
         audio.addEventListener('ended',()=>{if(ownsClip()&&audio.ended)advance();},events);
         audio.addEventListener('error',()=>{if(audio.error){cloud.failed=true;cloud.resume();}},events);
         cloud.resume();
-      }).catch(()=>{
+    };
+    if(prepared)useClip(null);
+    else void getJapaneseClip(text,reading,rate,speechSettings.pitch,cloud.abort.signal).then(useClip).catch(()=>{
         if(ownsClip()){cloud.failed=true;cloud.resume();}
       });
   };

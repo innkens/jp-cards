@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/timeweb-local]
   pull_request:
-    branches: [main]
+    branches: [main, codex/timeweb-local]
 
 permissions:
   contents: read
@@ -24,3 +24,13 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Сохранить трассировки при сбое
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-browser-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

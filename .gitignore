@@ -16,3 +16,6 @@ coverage/
 *.tmp
 *.swp
 .openai/
+# Playwright
+/test-results/
+/playwright-report/

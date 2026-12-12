@@ -1,8 +1,11 @@
 import {rankInk} from './tegaki-shape.mjs';
 import {templates} from './tegaki-templates.mjs';
 import {handwrittenVariants} from './tegaki-variants.mjs';
+import {catalogTemplates} from './tegaki-catalog-templates.mjs';
+import {animCjkTemplates} from '../src/tegaki-data/animcjk-shapes.mjs';
 
 const localTemplates=[...templates,...handwrittenVariants];
+const strokeCatalog=[...localTemplates,...animCjkTemplates];
 
 const upstreams=['https://inputtools.google.com/request','https://www.google.com/inputtools/request'];
 const japanese=/^(?:\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|ー)$/u;
@@ -53,6 +56,16 @@ export async function recognizeTegaki(request,fetchUpstream=(...args)=>globalThi
   try{drawing=await readDrawing(request);}catch{return reply([],400);}
   if(!validDrawing(drawing))return reply([],400);
   const {width,height,strokes}=drawing;
+  let precise;
+  const verified=()=>precise??=rankInk(strokes,localTemplates);
+  const slowCatalog=()=>rankInk(strokes,catalogTemplates);
+  const diverse=(rows,n)=>[...new Set(rows.map(row=>row.sign))].slice(0,n);
+  if(drawing.mode==='catalog'){
+    // No extra external request: the wide search uses every catalog shape.
+    const known=rankInk(strokes,strokeCatalog);
+    const fallback=slowCatalog().map(row=>({...row,score:row.score+.24}));
+    return reply(diverse([...known,...fallback].sort((a,b)=>a.score-b.score),10));
+  }
   const body=JSON.stringify({
     options:'enable_pre_space',
     requests:[{writing_guide:{writing_area_width:Math.round(width),writing_area_height:Math.round(height)},ink:strokes,language:'ja'}]
@@ -74,7 +87,7 @@ export async function recognizeTegaki(request,fetchUpstream=(...args)=>globalThi
         // The upstream may respond successfully with good-looking but wrong guesses.
         // Preserve its order; add a strongly separated local candidate in the last slot.
         if(strokes.length>=5){
-          const [first,second]=rankInk(strokes,localTemplates);
+          const [first,second]=verified();
           if(first&&first.score<=.30&&(!second||second.score-first.score>=.08)&&!unique.includes(first.sign)){
             return reply([...unique.slice(0,4),first.sign]);
           }
@@ -84,5 +97,9 @@ export async function recognizeTegaki(request,fetchUpstream=(...args)=>globalThi
     }catch(error){console.warn('Tegaki upstream unavailable:',error?.name??'Error');}
     finally{clearTimeout(timeout);}
   }
-  return reply(rankInk(strokes,localTemplates).slice(0,5).map(({sign})=>sign));
+  const known=verified();
+  if(known[0]?.score<=.52)return reply(diverse(known,5));
+  const extended=rankInk(strokes,animCjkTemplates);
+  const fallback=slowCatalog().map(row=>({...row,score:row.score+.24}));
+  return reply(diverse([...known,...extended,...fallback].sort((a,b)=>a.score-b.score),5));
 }

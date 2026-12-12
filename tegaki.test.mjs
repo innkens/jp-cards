@@ -55,3 +55,42 @@ test('a strong local handwriting match can rescue a bad response from the upstre
   const withoutReplacement=await recognizeTegaki(tegakiRequest(handwrittenComfort),upstream(correct));
   assert.deepEqual(await withoutReplacement.json(),correct);
 });
+
+test('every catalog character has a handwriting or shape candidate',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {templates}=await import('./server/tegaki-templates.mjs');
+  const {catalogTemplates}=await import('./server/tegaki-catalog-templates.mjs');
+  const catalog=JSON.parse(await readFile(new URL('./src/kanji-data/catalog.json',import.meta.url),'utf8'));
+  const signs=new Set(Object.values(catalog).flatMap(bucket=>Array.from(bucket)));
+  const known=new Set(templates.map(([sign])=>sign));
+  const fallback=new Set(catalogTemplates.map(([sign])=>sign));
+  assert.equal(signs.size,13108);
+  for(const sign of signs)assert.ok(known.has(sign)||fallback.has(sign),`Missing: ${sign}`);
+  for(const sign of fallback)assert.ok(signs.has(sign)&&!known.has(sign),`Unexpected fallback: ${sign}`);
+  for(const [,count,shape] of catalogTemplates){
+    assert.ok(count>0&&shape.length);
+    assert.ok([...shape].every(point=>point.charCodeAt(0)>=256&&point.charCodeAt(0)<=511));
+  }
+});
+
+test('wide catalog search can recover previously unavailable rare signs without a second external request',async()=>{
+  const examples=[
+    ['亖',[35,60,88,114].map((y,i)=>[[30-i*1.5,65+i,110+i*2],[y+2,y,y-2]])],
+    ['刁',[[[28,55,86,81,76,70,60],[29,28,28,58,87,94,83]],[[38,49,80],[76,72,53]]]]
+  ];
+  let calls=0;
+  const online=async()=>{calls++;throw Error('Extended search is local');};
+  for(const [expected,strokes] of examples){
+    const request=new Request('https://example.test/api/tegaki',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({width:200,height:200,strokes,mode:'catalog'})
+    });
+    const response=await recognizeTegaki(request,online);
+    assert.equal(response.status,200);
+    const signs=await response.json();
+    assert.ok(signs.slice(0,5).includes(expected),`${expected}: ${signs}`);
+    assert.ok(signs.length<=10);
+    assert.equal(new Set(signs).size,signs.length);
+  }
+  assert.equal(calls,0);
+});

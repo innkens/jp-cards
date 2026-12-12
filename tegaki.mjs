@@ -10,7 +10,8 @@ export function setupTegaki(app,{notify,listen,base}){
     app.innerHTML='<h1>'+label.title+'</h1><p>'+label.help+'</p><section class="panel tegaki">'
       +'<canvas width="400" height="400" aria-label="'+label.canvas+'"></canvas>'
       +'<div class="row tegaki-actions"><button class="primary" type="button" data-ink="find">'+label.find+'</button>'
-      +'<button type="button" data-ink="undo">'+label.undo+'</button><button type="button" data-ink="clear">'+label.clear+'</button></div>'
+      +'<button type="button" data-ink="undo">'+label.undo+'</button><button type="button" data-ink="clear">'+label.clear+'</button></div>'+
+      '<p class="muted"><a href="https://nihongo-notebook-8d42.etherealhorse2.chatgpt.site/ru/japanese/tegaki/">Поиск по всему справочнику на основном сайте</a></p>'
       +'<div class="tegaki-results" aria-label="'+label.candidates+'" role="group"></div><p class="tegaki-status" role="status"></p>'
       +'<label class="field">'+label.text+'<textarea rows="3" lang="ja"></textarea></label>'
       +'<div class="row"><button class="primary" type="button" data-ink="listen">'+label.listen+'</button>'

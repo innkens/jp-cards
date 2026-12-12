@@ -1,7 +1,7 @@
 import {gradeAnswers,groupLessons,hasJapanese,japaneseWords,alignReading,lessonMetadata,levels,limit,parseLessons,passage,topics} from './reading-model.mjs';
 import {mountJapaneseKeyboard} from './keyboard.mjs';
 import {playQueue,readLocal,sentences,speechSettings,stopSpeech,toggleSpeech,writeLocal} from './speech/tts.mjs';
-import {claimPlayback,resetAudio,sharedAudio} from './speech/playback.mjs';
+import {claimPlayback,primeAudioFromGesture,resetAudio,sharedAudio} from './speech/playback.mjs';
 import {hasKanji,readings} from './speech/furigana.mjs';
 import {record,stopRecognition} from './speech/stt.mjs';
 
@@ -250,6 +250,7 @@ export function setupReading(app,{base,notify,open}){
     if(readingMode!=='idle')stopRecognition({discard:true,immediate:true});
     const start=Math.min(material.items.length-1,Math.max(0,index));
     if(!material.lesson){queued(material.items,start);return;}
+    primeAudioFromGesture();
     const request=new AbortController();
     const release=claimPlayback(()=>{request.abort();playMode='idle';setStatus('play','');updateButtons();});
     playMode='loading';setStatus('play','Загружаем запись…');updateButtons();

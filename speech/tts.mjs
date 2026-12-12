@@ -1,6 +1,6 @@
 import {clean} from '../core.mjs';
-import {claimPlayback,resetAudio,sharedAudio,stopPlayback} from './playback.mjs';
-import {cloudSpeechAvailable,getJapaneseClip} from './chirp.mjs';
+import {claimPlayback,primeAudioFromGesture,resetAudio,sharedAudio,stopPlayback} from './playback.mjs';
+import {cachedJapaneseClip,cloudSpeechAvailable,getJapaneseClip} from './chirp.mjs';
 import {preparedJapaneseClip} from './voicevox.mjs';
 
 export function readLocal(key, fallback) {
@@ -43,9 +43,10 @@ export function saveSpeech(values) {
 
 const synth=globalThis.speechSynthesis;
 const voiceListeners=new Set();
-const noJapanese='В браузере нет японского голоса. Добавьте японский голос в настройках системы.';
+const noJapanese='Японская озвучка недоступна: добавьте японский голос в настройках телефона или браузера.';
+const tapAgain='Браузер ждёт касания. Нажмите «Продолжить» или кнопку озвучки ещё раз.';
 const browserSpeechAvailable=()=>Boolean(synth&&globalThis.SpeechSynthesisUtterance);
-export const speechAvailable=(lang='ja-JP')=>browserSpeechAvailable()||(lang==='ja-JP'&&cloudSpeechAvailable());
+export const speechAvailable=(lang='ja-JP')=>browserSpeechAvailable()||(lang==='ja-JP'&&typeof document!=='undefined');
 function japaneseVoiceRank(voice){
   const name=voice.name??'';
   const quality=/neural|natural|premium|enhanced|高品質|拡張/iu.test(name)?2:/^google\b/iu.test(name)?1:0;
@@ -83,8 +84,13 @@ export function sentences(text) {
   return output;
 }
 
+const isHandheld=()=>globalThis.matchMedia?.('(pointer: coarse)').matches||
+  /Android|iPhone|iPad|iPod/u.test(globalThis.navigator?.userAgent??'')||
+  (globalThis.navigator?.platform==='MacIntel'&&globalThis.navigator.maxTouchPoints>1);
+
 function clear(job) {
-  clearTimeout(job.timer);clearTimeout(job.pauseTimer);clearInterval(job.watchdog);
+  clearTimeout(job.timer);clearTimeout(job.pauseTimer);clearInterval(job.watchdog);clearTimeout(job.startTimer);
+  job.retryBrowser=null;job.needsGesture=false;
   const cloud=job.cloud;
   job.cloud=null;
   if(cloud){
@@ -147,7 +153,13 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       const delay=item.paragraphEnd?speechSettings.paragraphPause:speechSettings.sentencePause;
       job.timer=setTimeout(step,(item.pause??delay)*1000);
     };
-    const speakWithBrowser=()=>{
+    const waitForGesture=(retry=null)=>{
+      if(!valid())return;
+      job.retryBrowser=retry;job.needsGesture=true;job.state='paused';
+      job.button?.removeAttribute('aria-busy');
+      onState?.('paused');showError(tapAgain);
+    };
+    const speakWithBrowser=(preferLocal=false)=>{
     if(!valid()||job.state!=='playing')return;
     if(!browserSpeechAvailable()){finish(job,false);showError('Озвучка пока недоступна.');return;}
     const utterance=new SpeechSynthesisUtterance(item.chunks?.length===1&&lang==='ja-JP'&&item.reading?item.reading:text);
@@ -157,13 +169,14 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       finish(job,false);showError(noJapanese);return;
     }
     const selected=lang==='ja-JP'?speechSettings.voice:speechSettings.voiceRu;
-    const voice=voiceList.find(v=>v.voiceURI===selected)??voiceList[0];
+    const eligible=preferLocal?voiceList.filter(v=>v.localService):voiceList;
+    const voice=eligible.find(v=>v.voiceURI===selected)??eligible[0]??voiceList[0];
     if(voice)utterance.voice=voice;
     utterance.rate=rate;
     utterance.pitch=speechSettings.pitch;utterance.volume=speechSettings.volume;
     job.utterance=utterance;
     let started=false;
-    utterance.onstart=()=>{started=true;};
+    utterance.onstart=()=>{started=true;clearTimeout(job.startTimer);};
     utterance.onboundary=event=>{
       if(valid()&&job.utterance===utterance&&event.name!=='sentence')onBoundary?.(job.offset+event.charIndex,event.charLength||0);
     };
@@ -173,6 +186,9 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
     };
     utterance.onerror=event=>{
       if(!valid()||job.utterance!==utterance)return;
+      if(event.error==='not-allowed'){
+        clear(job);waitForGesture(()=>speakWithBrowser(preferLocal));return;
+      }
       if(!['canceled','interrupted'].includes(event.error))showError(lang==='ja-JP'&&!voices('ja').length?noJapanese:'Озвучка прервана. Проверьте выбранный голос.');
       finish(job,false);
     };
@@ -186,12 +202,21 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       }
       if(synth.speaking){synth.pause();synth.resume();}
     },10000);
+    if(job.chunk===0&&!job.index&&isHandheld()){
+      job.startTimer=setTimeout(()=>{
+        if(!valid()||job.utterance!==utterance||job.state!=='playing')return;
+        cancelSpeech(job);showError(lang!=='ja-JP'||voices('ja').length?'Голос не запустился. Нажмите «Озвучить» ещё раз.':noJapanese);
+      },6500);
+    }
     try{synth.speak(utterance);}catch{finish(job,false);showError('Не удалось запустить озвучку.');}
     };
     const reading=item.chunks?.length===1?item.reading:undefined;
     const prepared=lang==='ja-JP'&&typeof document!=='undefined'
       ?preparedJapaneseClip(text,reading,speechSettings.pitch):null;
-    if(lang!=='ja-JP'||(!prepared&&!cloudSpeechAvailable())){speakWithBrowser();return;}
+    const knownLocalVoice=browserSpeechAvailable()&&voices('ja').some(voice=>voice.localService);
+    const usePhoneVoice=isHandheld()&&knownLocalVoice;
+    // Prefer the available on-device Japanese voice on phones before any async fetch.
+    if(lang!=='ja-JP'||(!prepared&&(!cloudSpeechAvailable()||usePhoneVoice))){speakWithBrowser(usePhoneVoice);return;}
     const cloud={abort:new AbortController()};
     job.cloud=cloud;
     job.button?.setAttribute('aria-busy','true');
@@ -204,11 +229,12 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       if(!ownsClip()||job.state!=='playing')return;
       if(cloud.failed){fallback();return;}
       if(cloud.audio)void cloud.audio.play().catch(error=>{
-        if(error.name!=='AbortError'||job.state!=='paused')fallback();
+        if(!ownsClip()||job.state!=='playing')return;
+        if(error.name==='NotAllowedError'){waitForGesture();return;}
+        if(error.name!=='AbortError')fallback();
       });
     };
-    const clip=prepared?Promise.resolve(null):getJapaneseClip(text,reading,rate,speechSettings.pitch,cloud.abort.signal);
-    void clip.then(blob=>{
+    const useClip=blob=>{
         if(!ownsClip())return;
         if(!prepared&&!blob){cloud.failed=true;cloud.resume();return;}
         const audio=sharedAudio();
@@ -223,9 +249,14 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
         audio.addEventListener('ended',()=>{if(ownsClip()&&audio.ended)advance();},events);
         audio.addEventListener('error',()=>{if(audio.error){cloud.failed=true;cloud.resume();}},events);
         cloud.resume();
-      }).catch(()=>{
-        if(ownsClip()){cloud.failed=true;cloud.resume();}
-      });
+    };
+    // Prepared and cached clips play in the originating tap, not in a microtask.
+    const cached=prepared?null:cachedJapaneseClip(text,reading,rate,speechSettings.pitch);
+    if(prepared||cached){useClip(cached);return;}
+    primeAudioFromGesture();
+    void getJapaneseClip(text,reading,rate,speechSettings.pitch,cloud.abort.signal).then(useClip).catch(()=>{
+      if(ownsClip()){cloud.failed=true;cloud.resume();}
+    });
   };
   job.toggle=()=>{
     if(job.state==='playing'){
@@ -240,8 +271,11 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
       }else clear(job);
     }else{
       job.state='playing';
+      job.needsGesture=false;
       clearTimeout(job.pauseTimer);
-      if(job.cloud)job.cloud.resume();
+      const retry=job.retryBrowser;job.retryBrowser=null;
+      if(retry)retry();
+      else if(job.cloud)job.cloud.resume();
       else if(job.utterance)synth.resume();else step();
     }
     if(valid())onState?.(job.state);
@@ -252,10 +286,15 @@ export function playQueue(items,{start=0,only=false,button,onStep,onBoundary,onS
 export function toggleSpeech(){active?.toggle();}
 export function speak(text,lang,settings={},button,callbacks={}){
   if(!text)return Promise.resolve(true);
-  if(button&&active?.button===button){stopSpeech();return Promise.resolve(false);}
-  return new Promise(resolve=>playQueue(sentences(text).map(item=>({...item,lang,reading:item.text===text?settings.reading:undefined})),{
+  if(button&&active?.button===button){
+    if(active.needsGesture){active.toggle();return active.completion??Promise.resolve(true);}
+    stopSpeech();return Promise.resolve(false);
+  }
+  const completion=new Promise(resolve=>playQueue(sentences(text).map(item=>({...item,lang,reading:item.text===text?settings.reading:undefined})),{
     button,onStep:callbacks.onStep,onBoundary:callbacks.onBoundary,rateScale:settings.rateScale??1,onFinish:ok=>{callbacks.onFinish?.(ok);resolve(ok);}
   }));
+  if(button&&active?.button===button)active.completion=completion;
+  return completion;
 }
 export function playSequence(cards,index,options,_settings,onCard,onFinish){
   const items=[];

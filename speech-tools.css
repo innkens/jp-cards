@@ -18,6 +18,10 @@
 .tts-player progress, #speech-share { width: 100%; margin-block: .5rem; }
 .tts-modes, .tts-shortcuts { margin-top: .65rem; }
 .jp-keyboard { display: grid; gap: .75rem; }
+.jp-keyboard-marks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .55rem; }
+.jp-keyboard-marks button { min-height: 48px; padding: .4rem .5rem; font-size: var(--type-small); overflow-wrap: anywhere; touch-action: manipulation; }
+.jp-keyboard-marks small { display: block; }
+.jp-keyboard-marks p { grid-column: 1 / -1; margin: 0; font-size: var(--type-small); }
 .jp-keyboard-frame { overflow-x: auto; padding: .55rem; background: var(--inset); border: 1px solid var(--line); border-radius: 14px; }
 .jp-keyboard-keys { display: grid; min-width: 31rem; gap: .3rem; }
 .jp-keyboard-row { display: flex; gap: .3rem; }

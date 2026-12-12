@@ -132,7 +132,7 @@ export function setupTools({app,notify,go,onScore,browseCard}){
       +'<aside class="tts-options"><section class="panel"><h2>Темп чтения</h2><div class="tts-ranges">'+slider('rate')+slider('sentencePause')+slider('paragraphPause')+'</div>'
       +'<details class="full-speech"><summary>Дополнительные настройки</summary><div class="pronunciation">'+slider('pitch')+slider('volume')+'</div>'
       +[['highlight','Подсветка']].map(([key,title])=>'<label class="check"><input type="checkbox" data-speech-setting="'+key+'" '+(tts.speechSettings[key]?'checked':'')+'> '+title+'</label>').join('')
-      +'</details><small>Для японского используется облачная озвучка Chirp 3: HD, если она доступна. Голос из настроек браузера включается при сбое облачной озвучки.</small></section>'
+      +'</details><small>Для японского можно использовать голос устройства или серверную озвучку Chirp 3: HD, если она настроена. Готовые записи воспроизводятся отдельно. Если звука нет, проверьте, что на устройстве доступен японский голос.</small></section>'
       +'<section class="panel section"><div class="row between"><h2>История</h2>'+button('Очистить историю','history-clear')+'</div><div id="tool-history">'+history(voiceState.history)+'</div></section></aside></div>'+pronunciationGuide()+listeningNotes();
     inlineKeyboard=mountJapaneseKeyboard(app.querySelector('[data-jp-keyboard]'),app.querySelector('#speech-draft'),{
       notify,listen:()=>startTts(0)

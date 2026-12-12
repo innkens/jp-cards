@@ -56,23 +56,32 @@ function averageDistance(cells,costs){
   return total/cells.length;
 }
 
-export function matchInk(strokes,templates){
+export function rankInk(strokes,templates){
   const cells=inkCells(strokes.map(([x,y])=>x.map((value,index)=>[value,y[index]])));
   if(cells.length<3)return [];
   const costs=distances(cells);
   const shortlist=[];
-  for(const [sign,count,shape] of templates){
+  for(const [sign,count,shape,strokeFlex=0] of templates){
     const difference=Math.abs(strokes.length-count);
     if(difference>Math.max(2,Math.ceil(strokes.length*.3)))continue;
     let distance=0;
     for(let i=0;i<shape.length;i++)distance+=costs[shape.charCodeAt(i)-0x100];
-    const score=distance/shape.length*.55+difference*.36;
+    const strokePenalty=Math.max(0,difference-strokeFlex)*.36+Math.min(difference,strokeFlex)*.07;
+    const score=distance/shape.length*.55+strokePenalty;
     if(shortlist.length===40&&score>=shortlist[39].score)continue;
     const points=Array.from(shape,char=>char.charCodeAt(0)-0x100);
     shortlist.push({sign,points,score});
     shortlist.sort((a,b)=>a.score-b.score);
     if(shortlist.length>40)shortlist.pop();
   }
-  return shortlist.map(({sign,points,score})=>({sign,score:score+averageDistance(cells,distances(points))*.45}))
-    .sort((a,b)=>a.score-b.score).filter(item=>item.score<=2.2).slice(0,5).map(item=>item.sign);
+  const bestBySign=new Map();
+  for(const candidate of shortlist.map(({sign,points,score})=>({sign,score:score+averageDistance(cells,distances(points))*.45}))
+    .sort((a,b)=>a.score-b.score)){
+    if(candidate.score<=2.2&&!bestBySign.has(candidate.sign))bestBySign.set(candidate.sign,candidate);
+  }
+  return [...bestBySign.values()];
+}
+
+export function matchInk(strokes,templates){
+  return rankInk(strokes,templates).slice(0,5).map(({sign})=>sign);
 }

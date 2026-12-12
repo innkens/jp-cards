@@ -164,6 +164,7 @@ test('the same media session cancels late Chirp results and preserves playback c
     log=[];
     play(){this.paused=false;this.log.push(this.src);this.dispatchEvent(new Event('playing'));return Promise.resolve();}
     pause(){this.paused=true;this.dispatchEvent(new Event('pause'));}
+    getAttribute(name){return name==='src'?this.src||null:null;}
     removeAttribute(){this.src='';}
     setAttribute(){}
     remove(){}
@@ -181,12 +182,13 @@ test('the same media session cancels late Chirp results and preserves playback c
   player.play({url:'/ready.mp3',title:'Lesson',button,status,slot});
   assert.equal(pending[0].options.signal.aborted,true);
   pending[0].resolve(mp3());await flush();
-  assert.deepEqual(media.log,['/ready.mp3']);
+  assert.match(media.log[0],/^data:audio\/wav;base64,/u);
+  assert.deepEqual(media.log.slice(1),['/ready.mp3']);
   tts.playQueue(tts.sentences('猫です。'));
   assert.equal(media.src,'');
   tts.toggleSpeech();
   pending[1].resolve(mp3());await flush();
-  assert.equal(media.log.length,1);
+  assert.equal(media.log.length,2);
   tts.toggleSpeech();
   assert.match(media.log.at(-1),/^blob:/u);
   tts.toggleSpeech();assert.equal(media.paused,true);

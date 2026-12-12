@@ -1,6 +1,7 @@
 import {readLocal,writeLocal} from './speech/tts.mjs';
 import {keyboardText} from './keyboard-text.mjs';
 import {finishRomaji,katakana,physicalSymbols,stepRomaji} from './romaji.mjs';
+import {kanaMarkEdit} from './kana-marks.mjs';
 
 const key='jp-cards.keyboard.v1';
 const modeKey='jp-cards.keyboard.physical';
@@ -12,7 +13,7 @@ const rows=[
   keys('なにぬねのはひふへほ'),
   keys('まみむめもやゆよらり'),
   [['shift'],...keys('るれろわをん'),['、','・'],['。','ー'],['shift']],
-  [['\u3099','\u3099','゛'],['\u309a','\u309a','゜'],...keys('ゃゅょっぁぃぅぇぉ')],
+  keys('ゃゅょっぁぃぅぇぉ'),
   [['space']]
 ];
 const controls=rows.flat();
@@ -32,7 +33,11 @@ export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
       (alternate&&alternate!==base?'<span class="jp-keyboard-alternate" aria-hidden="true">'+esc(alternate)+'</span>':'')+
       '<span class="jp-keyboard-face" aria-hidden="true">'+esc(visible)+'</span></button>';
   }).join('')+'</div>').join('');
-  host.innerHTML='<div class="jp-keyboard-frame"><div class="jp-keyboard-keys" role="group" aria-label="Экранная японская клавиатура">'+rowMarkup+
+  host.innerHTML='<div class="jp-keyboard-marks" role="group" aria-label="Знаки озвончения каны">'+
+    '<button type="button" data-kana-mark="dakuten"><span lang="ja" aria-hidden="true">゛</span> Озвончить <small lang="ja">か → が</small></button>'+
+    '<button type="button" data-kana-mark="handakuten"><span lang="ja" aria-hidden="true">゜</span> Сделать звук «п» <small lang="ja">は → ぱ</small></button>'+
+    '<p class="muted">Дакутэн (゛) и хандакутэн (゜) меняют выделенный знак каны или знак перед курсором.</p></div>'+
+    '<div class="jp-keyboard-frame"><div class="jp-keyboard-keys" role="group" aria-label="Экранная японская клавиатура">'+rowMarkup+
     '</div></div><div class="row between jp-keyboard-actions"><label class="check"><input type="checkbox" data-kana-physical '+(physical?'checked':'')+'> Печатать с клавиатуры компьютера</label>'+
     '<div class="row"><button type="button" data-kana-action="copy">Копировать</button>'+
     '<button type="button" data-kana-action="clear">Очистить</button>'+
@@ -125,6 +130,14 @@ export function mountJapaneseKeyboard(host,field,{notify,listen,onEdit}){
   host.addEventListener('click',async event=>{
     const button=event.target.closest('button');
     if(!button||composing)return;
+    if(button.dataset.kanaMark){
+      if(field.readOnly||field.disabled)return;
+      flush();
+      const edit=kanaMarkEdit(field.value,field.selectionStart,field.selectionEnd,button.dataset.kanaMark);
+      if(!edit)notify?.('Выделите подходящий знак каны или поставьте курсор сразу после него.');
+      else if(field.value.slice(edit.start,edit.end)!==edit.text)replace(edit.text,edit.start,edit.end);
+      return;
+    }
     if(button.hasAttribute('data-kana-key')){
       const [base,alternate]=controls[Number(button.dataset.kanaKey)];
       if(base==='shift'){
@@ -162,6 +175,7 @@ export function setupKeyboard(app,{notify,send}) {
         '<p class="muted section">Печатайте ромадзи — латиница сама превращается в кану: ka → か, shi → し, kka → っか. С Shift — катакана, клавиша дефиса печатает ー.</p></section>'+
         '<section class="panel section keyboard-panel" aria-labelledby="keyboard-help"><h2 id="keyboard-help">Как пользоваться клавиатурой</h2><ol>'+
         '<li><strong>Нажимайте клавиши</strong><p>Мышью или пальцем — буквы появятся в поле выше. Экранный Shift переключает хирагану и катакану до следующего нажатия.</p></li>'+
+        '<li><strong>Меняйте звучание знака</strong><p>Наберите か и нажмите «Озвончить», чтобы получить が. Наберите は и нажмите кнопку со знаком ゜, чтобы получить ぱ. С катаканой кнопки работают так же: カ → ガ, ハ → パ.</p></li>'+
         '<li><strong>Или печатайте на своей клавиатуре</strong><p>Когда включено «Печатать с клавиатуры компьютера», японский набирается ромадзи: ka превращается в か, с Shift — в катакану. Ничего не нужно устанавливать.</p></li>'+
         '<li><strong>Послушайте текст</strong><p>«Слушать» открывает текст в озвучке, где его прочитает вслух естественный голос, — так удобно проверить написание и произношение.</p></li>'+
         '<li><strong>Скопируйте и вставьте</strong><p>Скопируйте текст и вставьте его в сообщение, письмо, поиск или документ. Текст остаётся в этом браузере, пока вы его не очистите.</p></li>'+

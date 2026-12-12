@@ -26,7 +26,21 @@ export function makeMinnaPlayer(audio){
       status.textContent=message;
       button.setAttribute('aria-pressed',String(playing));
     };
-    const failed=()=>state('Не удалось воспроизвести запись. Нажмите «Прослушать», чтобы повторить.');
+    const failed=error=>{
+      if(active!==current)return;
+      if(error?.name==='NotAllowedError'){
+        state('Браузер ждёт касания. Нажмите «Прослушать» ещё раз.');return;
+      }
+      state('Запись не загрузилась. Можно повторить попытку.');
+      try {
+        const source=new URL(url,document.baseURI);
+        if(source.origin!=='https://www.3anet.co.jp')return;
+        const link=document.createElement('a');
+        link.href=source.href;link.target='_blank';link.rel='noopener noreferrer';
+        link.textContent='Открыть запись у издателя';
+        status.append(' ',link);
+      } catch {}
+    };
     audio.addEventListener('playing',()=>{
       if(audio.paused)return;
       current.started=true;state('Воспроизводится',true);

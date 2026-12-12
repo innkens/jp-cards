@@ -1,5 +1,8 @@
-import {matchInk} from './tegaki-shape.mjs';
+import {rankInk} from './tegaki-shape.mjs';
 import {templates} from './tegaki-templates.mjs';
+import {handwrittenVariants} from './tegaki-variants.mjs';
+
+const localTemplates=[...templates,...handwrittenVariants];
 
 const upstreams=['https://inputtools.google.com/request','https://www.google.com/inputtools/request'];
 const japanese=/^(?:\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|ー)$/u;
@@ -66,9 +69,20 @@ export async function recognizeTegaki(request,fetchUpstream=(...args)=>globalThi
       if(result?.[0]!=='SUCCESS'){console.warn('Tegaki upstream rejected request');continue;}
       const candidates=result[1]?.[0]?.[1];
       const signs=Array.isArray(candidates)?candidates.filter(sign=>typeof sign==='string'&&japanese.test(sign)):[];
-      if(signs.length)return reply([...new Set(signs)].slice(0,5));
+      if(signs.length){
+        const unique=[...new Set(signs)].slice(0,5);
+        // The upstream may respond successfully with good-looking but wrong guesses.
+        // Preserve its order; add a strongly separated local candidate in the last slot.
+        if(strokes.length>=5){
+          const [first,second]=rankInk(strokes,localTemplates);
+          if(first&&first.score<=.30&&(!second||second.score-first.score>=.08)&&!unique.includes(first.sign)){
+            return reply([...unique.slice(0,4),first.sign]);
+          }
+        }
+        return reply(unique);
+      }
     }catch(error){console.warn('Tegaki upstream unavailable:',error?.name??'Error');}
     finally{clearTimeout(timeout);}
   }
-  return reply(matchInk(strokes,templates));
+  return reply(rankInk(strokes,localTemplates).slice(0,5).map(({sign})=>sign));
 }

@@ -15,9 +15,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test core.test.mjs speech.test.mjs minna.test.mjs ink.test.mjs",
     "minna:audio": "node scripts/minna-audio.mjs",
-    "reading:audio": "node scripts/reading-audio.mjs"
+    "reading:audio": "node scripts/reading-audio.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "google-auth-library": "11.4.0",
     "kuromoji": "^0.1.2",
     "svg-path-properties": "2.2.0",
